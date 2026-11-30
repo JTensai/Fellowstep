@@ -155,6 +155,21 @@ function Chains:QuestName(id)
     return name or ("Quest " .. id)
 end
 
+--- The quest's objective text from QuestieDB (Forever and Classic), or nil.
+function Chains:ObjectivesText(id)
+    if source ~= "questie" or not Q then return nil end
+    local text = field(id, "objectivesText")
+    if type(text) == "table" then
+        local lines = {}
+        for _, line in ipairs(text) do
+            if type(line) == "string" and line ~= "" then lines[#lines + 1] = line end
+        end
+        text = table.concat(lines, "\n")
+    end
+    if type(text) ~= "string" or text == "" then return nil end
+    return text
+end
+
 local HUB_CHILDREN = 3
 local isHub
 --- A quest that unlocks several separate follow-ups, like a zone's intro quest.

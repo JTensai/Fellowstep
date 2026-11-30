@@ -129,6 +129,53 @@ function UI.InsideBevel(texture, pad)
 end
 
 ---------------------------------------------------------------------------
+-- Text size (Options > Accessibility > Text Scale)
+-- The game resizes its font objects; fixed-size frames have to grow with them or
+-- text spills out. Everything sized in pixels goes through UI.Px.
+---------------------------------------------------------------------------
+local textScale
+
+--- How much bigger than normal the game's text is (1 = normal, 1.5 = half again as big).
+function UI.TextScale()
+    if textScale then return textScale end
+    local s
+    local manager = _G.TextSizeManager
+    if type(manager) == "table" and type(manager.GetScale) == "function" then
+        local ok, v = pcall(manager.GetScale, manager)
+        if ok then s = tonumber(v) end
+    end
+    if not s and GetCVarNumberOrDefault then
+        local ok, v = pcall(GetCVarNumberOrDefault, "userFontScale")
+        if ok then s = tonumber(v) end
+    end
+    s = s or 1
+    -- measure too, in case the text was made bigger some other way (GameFontNormal is 12 normally)
+    local _, height = GameFontNormal:GetFont()
+    if height and height > 0 then s = math.max(s, height / 12) end
+    textScale = math.max(1, math.min(2.5, s))
+    return textScale
+end
+
+--- A pixel size scaled with the game's text size.
+function UI.Px(value)
+    return math.floor(value * UI.TextScale() + 0.5)
+end
+
+local function textScaleChanged()
+    local before = textScale
+    textScale = nil
+    if before and math.abs(UI.TextScale() - before) > 0.01 then QM:Fire("QM_TEXT_SCALE_CHANGED") end
+end
+if EventRegistry and EventRegistry.RegisterCallback then
+    pcall(EventRegistry.RegisterCallback, EventRegistry, "TextSizeManager.OnTextScaleUpdated", textScaleChanged, UI)
+end
+if CVarCallbackRegistry and CVarCallbackRegistry.RegisterCallback then
+    pcall(CVarCallbackRegistry.RegisterCallback, CVarCallbackRegistry, "userFontScale", function()
+        C_Timer.After(0, textScaleChanged)
+    end, UI)
+end
+
+---------------------------------------------------------------------------
 -- Fonts
 ---------------------------------------------------------------------------
 local function nativeFont(...)
@@ -273,11 +320,19 @@ end
 
 --- A standard red game button.
 function UI.Button(parent, text, width, height)
-    width, height = width or 110, height or 22
+    width, height = UI.Px(width or 110), UI.Px(height or 22)
     local b = UI.CreateFrame("Button", nil, parent, { "UIPanelButtonTemplate" })
     b:SetSize(width, height)
     b:SetText(text)
+    UI.FitButton(b)
     return b
+end
+
+--- Widen a button if its label doesn't fit (never narrows it).
+function UI.FitButton(b)
+    local fs = b.GetFontString and b:GetFontString()
+    local need = fs and fs:GetStringWidth() and (fs:GetStringWidth() + 20) or 0
+    if need > (b:GetWidth() or 0) then b:SetWidth(math.ceil(need)) end
 end
 
 --- The window close button.
@@ -311,7 +366,7 @@ end
 function UI.Check(parent, label, get, set, tip)
     local b
     b = UI.CreateFrame("CheckButton", nil, parent, { "UICheckButtonTemplate", "InterfaceOptionsCheckButtonTemplate" })
-    b:SetSize(26, 26)
+    b:SetSize(UI.Px(26), UI.Px(26))
     b.label = UI.Text(b, "body")
     b.label:SetPoint("LEFT", b, "RIGHT", 6, 0)
     b.label:SetText(label)
@@ -335,15 +390,15 @@ end
 --- A "- value +" stepper for numbers.
 function UI.Stepper(parent, label, get, set, minValue, maxValue, step, format)
     local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(320, 26)
+    f:SetSize(UI.Px(320), UI.Px(26))
     f.label = UI.Text(f, "body")
     f.label:SetPoint("LEFT", 0, 0)
     f.label:SetText(label)
     f.minus = UI.Button(f, "-", 26, 22)
-    f.minus:SetPoint("LEFT", 190, 0)
+    f.minus:SetPoint("LEFT", math.max(UI.Px(190), math.ceil((f.label:GetStringWidth() or 0) + 12)), 0)
     f.value = UI.Text(f, "body")
     f.value:SetPoint("LEFT", f.minus, "RIGHT", 4, 0)
-    f.value:SetWidth(64)
+    f.value:SetWidth(UI.Px(64))
     f.value:SetJustifyH("CENTER")
     f.plus = UI.Button(f, "+", 26, 22)
     f.plus:SetPoint("LEFT", f.value, "RIGHT", 4, 0)

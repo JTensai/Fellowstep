@@ -20,6 +20,7 @@ GrailData.lua
 Chains.lua
 TestMode.lua
 Widgets.lua
+QuestText.lua
 Together.lua
 Matrix.lua
 Settings.lua

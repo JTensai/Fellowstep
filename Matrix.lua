@@ -10,7 +10,9 @@ local S = QM.Chains.S
 local Matrix = {}
 QM.Matrix = Matrix
 
+-- Sizes at normal text size. applyScale() grows them with Options > Accessibility > Text Scale.
 local WIDTH, HEIGHT = 1000, 600
+local MIN_W, MIN_H = 820, 460
 local LIST_WIDTH = 250
 local NODE_W, NODE_H = 196, 46
 local GAP_X, GAP_Y = 26, 40
@@ -19,6 +21,28 @@ local HUD_TOP = 8     -- room for the "earlier quests" pill at the top of the sc
 local HEAD = 46       -- header band above the panels: chain title, legend, collapse button
 local HUD_BOTTOM = 28 -- fixed catch-up line over the bottom
 local AVATAR = 22
+local TOP = 62        -- panels start this far below the window's top edge
+local FOOT = 34       -- and stop this far above its bottom edge (footer buttons go there)
+local PILL_H = 26
+
+local function applyScale()
+    local px = UI.Px
+    local s = UI.TextScale()
+    LIST_WIDTH = px(250)
+    NODE_W, NODE_H = px(196), px(46)
+    GAP_X, GAP_Y = px(26), px(40)
+    HEAD = px(46)
+    HUD_BOTTOM = px(28)
+    AVATAR = math.floor(22 * (1 + (s - 1) * 0.5) + 0.5)
+    TOP = 40 + px(22)
+    FOOT = 12 + px(22)
+    PILL_H = px(26)
+    -- the window grows with the text too, but never past the screen
+    local sw, sh = UIParent:GetWidth() or 1920, UIParent:GetHeight() or 1080
+    WIDTH = math.min(px(1000), math.floor(sw * 0.95))
+    HEIGHT = math.min(px(600), math.floor(sh * 0.9))
+    MIN_W, MIN_H = math.min(px(820), WIDTH), math.min(px(460), HEIGHT)
+end
 
 local OTHER_CLASS = "Not for your class"
 local pinnedChain -- a chain opened from elsewhere that nobody in the group is on yet
@@ -344,7 +368,7 @@ end
 
 local function createDetail()
     detail = UI.Panel(frame, "FellowstepStepDetail")
-    detail:SetSize(300, 200)
+    detail:SetSize(UI.Px(300), 200)
     detail:SetFrameStrata("DIALOG")
     detail:EnableMouse(true)
     detail.title = UI.Text(detail, "name")
@@ -369,6 +393,9 @@ local function createDetail()
     detail.share = UI.Button(detail, "Share Quest with Party", 272, 22)
     buttonTip(detail.share, "Share Quest with Party",
         "Opens this quest in your quest log with its Share button highlighted. The game only lets you click that button yourself.")
+    detail.text = UI.Button(detail, "Show Quest Text", 272, 22)
+    buttonTip(detail.text, "Show Quest Text",
+        "Opens the quest's description and objectives beside this window, from your quest log or a party member's. Ctrl-click a quest does the same.")
     detail.close = UI.CloseButton(detail)
     detail.close:SetPoint("TOPRIGHT", 0, 0)
     detail:Hide()
@@ -389,18 +416,19 @@ local function applyCollapse()
     local collapsed = QM.char.listCollapsed
     list:SetShown(not collapsed)
     tree:ClearAllPoints()
-    local top = -62
+    local top = -TOP
     -- the tree panel starts HEAD lower than the list, leaving room for its title row above it
     if collapsed then
         tree:SetPoint("TOPLEFT", 10, top - HEAD)
     else
         tree:SetPoint("TOPLEFT", list, "TOPRIGHT", 6, -HEAD)
     end
-    tree:SetPoint("BOTTOMRIGHT", -10, 34)
+    tree:SetPoint("BOTTOMRIGHT", -10, FOOT)
     tree.collapse:SetText(collapsed and ">>" or "<<")
 end
 
 local function createFrame()
+    applyScale()
     frame = UI.Window("FellowstepFrame", "Fellowstep", WIDTH, HEIGHT, "Interface\\AddOns\\Fellowstep\\Media\\IconRound256")
     frame.OnMoved = function(self)
         local point, _, relPoint, x, y = self:GetPoint(1)
@@ -408,9 +436,12 @@ local function createFrame()
     end
     local p = QM.char.matrixPoint
     if p then frame:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else frame:SetPoint("CENTER") end
-    frame:SetScript("OnHide", function() if detail then detail:Hide() end end)
+    frame:SetScript("OnHide", function()
+        if detail then detail:Hide() end
+        QM.QuestText:Hide()
+    end)
 
-    local top = -62
+    local top = -TOP
 
     frame.gear = UI.IconButton(frame, "Interface\\Buttons\\UI-OptionsButton", 18, "Fellowstep settings")
     frame.gear:SetPoint("TOPRIGHT", -30, -3)
@@ -420,23 +451,24 @@ local function createFrame()
     -- left: chain list
     list = UI.Inset(frame)
     list:SetPoint("TOPLEFT", 10, top)
-    list:SetPoint("BOTTOMLEFT", 10, 34)
+    list:SetPoint("BOTTOMLEFT", 10, FOOT)
     list:SetWidth(LIST_WIDTH)
     list.label = UI.Text(list, "header")
     list.label:SetPoint("TOPLEFT", 12, -10)
     list.label:SetText("Party Quest Chains")
     list.label:SetTextColor(1, 0.82, 0)
     list.labelLine = list:CreateTexture(nil, "ARTWORK")
-    list.labelLine:SetPoint("TOPLEFT", 8, -30)
-    list.labelLine:SetPoint("TOPRIGHT", -8, -30)
+    list.labelLine:SetPoint("LEFT", list, "LEFT", 8, 0)
+    list.labelLine:SetPoint("RIGHT", list, "RIGHT", -8, 0)
+    list.labelLine:SetPoint("TOP", list.label, "BOTTOM", 0, -6)
     list.labelLine:SetHeight(1)
     list.labelLine:SetColorTexture(1, 0.82, 0, 0.3)
     -- search: filters the list by chain or quest name
     local ok, box = pcall(CreateFrame, "EditBox", "FellowstepSearchBox", list, "SearchBoxTemplate")
     if not ok then box = CreateFrame("EditBox", "FellowstepSearchBox", list, "InputBoxTemplate") end
-    box:SetHeight(20)
-    box:SetPoint("TOPLEFT", 16, -36)
-    box:SetPoint("TOPRIGHT", -10, -36)
+    box:SetHeight(UI.Px(20))
+    box:SetPoint("TOPLEFT", list.label, "BOTTOMLEFT", 4, -12)
+    box:SetPoint("RIGHT", list, "RIGHT", -10, 0)
     box:SetAutoFocus(false)
     if type(box.Instructions) == "table" and box.Instructions.SetText then box.Instructions:SetText("Search quests") end
     box:HookScript("OnTextChanged", function(self)
@@ -450,13 +482,13 @@ local function createFrame()
     box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     list.search = box
     list.empty = UI.Text(list, "muted")
-    list.empty:SetPoint("TOPLEFT", 14, -66)
+    list.empty:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -2, -10)
     list.empty:SetPoint("RIGHT", -14, 0)
     list.empty:SetWordWrap(true)
     list.empty:Hide()
 
     list.scroll = makeListScroller(list)
-    list.scroll:SetPoint("TOPLEFT", 6, -62)
+    list.scroll:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -10, -6)
     list.scroll:SetPoint("BOTTOMRIGHT", -12, 6)
     list.scroll.child:SetWidth(LIST_WIDTH - 18)
     list.rows, list.headers = {}, {}
@@ -508,8 +540,8 @@ local function createFrame()
 
     tree.title = UI.Text(tree, "title")
     -- centred over the chain area; equal side margins leave room for the button and party icons
-    tree.title:SetPoint("TOPLEFT", tree, "TOPLEFT", 150, HEAD - 6)
-    tree.title:SetPoint("TOPRIGHT", tree, "TOPRIGHT", -150, HEAD - 6)
+    tree.title:SetPoint("TOPLEFT", tree, "TOPLEFT", UI.Px(150), HEAD - 6)
+    tree.title:SetPoint("TOPRIGHT", tree, "TOPRIGHT", -UI.Px(150), HEAD - 6)
     tree.title:SetJustifyH("CENTER")
     tree.title:SetWordWrap(false)
     tree.subtitle = UI.Text(tree, "muted")
@@ -520,19 +552,19 @@ local function createFrame()
     -- party legend, top right: who's who
     tree.legend = CreateFrame("Frame", nil, tree)
     tree.legend:SetPoint("BOTTOMRIGHT", tree, "TOPRIGHT", -2, 10)
-    tree.legend:SetSize(200, AVATAR)
+    tree.legend:SetSize(UI.Px(200), AVATAR)
     tree.legend.avatars = {}
 
     tree.message = UI.Text(hud, "body")
     tree.message:SetPoint("CENTER", tree.box, "CENTER")
     tree.message:SetWordWrap(true)
-    tree.message:SetWidth(420)
+    tree.message:SetWidth(UI.Px(420))
     tree.message:SetJustifyH("CENTER")
 
     -- "N earlier / N more" notes at the top and bottom of a condensed chain
     local function makePill(point, y)
         local pill = UI.InsetBox("Frame", hud, { 1, 1, 1, 0.08 })
-        pill:SetSize(280, 26)
+        pill:SetSize(UI.Px(280), PILL_H)
         pill:SetPoint(point, tree.box, point, 0, y)
         UI.InsideBevel(UI.Fill(pill, { 0, 0, 0, 0.7 }, "BACKGROUND", -1), 2)
         pill.text = UI.Text(pill, "small")
@@ -563,7 +595,7 @@ local function createFrame()
     frame.settings = UI.Button(frame, "Settings", 96, 22)
     -- footer row centred both ways: Settings in the middle of the band between the inset
     -- panels (bottom at 34) and the frame's bottom border, the other two either side of it
-    frame.settings:SetPoint("BOTTOM", frame, "BOTTOM", -5, 9) -- -5: side buttons are 140 and 150 wide
+    frame.settings:SetPoint("BOTTOM", frame, "BOTTOM", -UI.Px(5), 9) -- -5: side buttons are 140 and 150 wide
     frame.status:SetPoint("LEFT", frame.settings, "RIGHT", 6, 0)
     frame.settings:SetScript("OnClick", function() QM:Fire("QM_OPEN_SETTINGS") end)
     buttonTip(frame.settings, "Settings",
@@ -581,14 +613,15 @@ local function createFrame()
     -- how-to line in the empty band under the title bar
     frame.hint = UI.Text(frame, "label")
     frame.hint:SetPoint("TOPLEFT", 70, -36)
-    frame.hint:SetText("Click a quest for options  ·  Drag to pan  ·  Mouse wheel scrolls (Shift for sideways)")
+    frame.hint:SetPoint("RIGHT", frame, "RIGHT", -60, 0)
+    frame.hint:SetText("Click a quest for options  ·  Ctrl-click for quest text  ·  Drag to pan  ·  Mouse wheel scrolls (Shift for sideways)")
 
     -- resize grip, bottom right
     frame:SetResizable(true)
     if frame.SetResizeBounds then
-        frame:SetResizeBounds(820, 460, 1800, 1200)
+        frame:SetResizeBounds(MIN_W, MIN_H, math.max(1800, WIDTH), math.max(1200, HEIGHT))
     elseif frame.SetMinResize then
-        frame:SetMinResize(820, 460)
+        frame:SetMinResize(MIN_W, MIN_H)
     end
     local grip = CreateFrame("Button", "FellowstepResizeGrip", frame)
     grip:SetSize(20, 20)
@@ -643,7 +676,7 @@ local function createFrame()
         end)
     end)
     local size = QM.char.matrixSize
-    if size and size[1] and size[2] then frame:SetSize(size[1], size[2]) end
+    if size and size[1] and size[2] then frame:SetSize(math.max(size[1], MIN_W), math.max(size[2], MIN_H)) end
 
     createDetail()
     applyCollapse()
@@ -864,7 +897,7 @@ local function zoneHeader(index, content)
     local h = list.headers[index]
     if h then return h end
     h = CreateFrame("Button", nil, content)
-    h:SetSize(LIST_WIDTH - 18, 20)
+    h:SetSize(LIST_WIDTH - 18, UI.Px(20))
     h.toggle = h:CreateTexture(nil, "ARTWORK")
     h.toggle:SetSize(14, 14)
     h.toggle:SetPoint("LEFT", 4, 0)
@@ -1022,7 +1055,7 @@ function Matrix:RefreshList()
             if zone == OTHER_CLASS then isFolded = not QM.char.showOtherClass end
             h.toggle:SetTexture(isFolded and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
             h:Show()
-            y = y + 24
+            y = y + UI.Px(24)
         end
         local folded = closed[zone]
         if zone == OTHER_CLASS then folded = not QM.char.showOtherClass end
@@ -1045,7 +1078,7 @@ function Matrix:RefreshList()
             row.action:Hide()
         end
         -- leave room for the button so the name wraps rather than running under it
-        row.name:SetWidth(LIST_WIDTH - 18 - 16 - (info and 58 or 0))
+        row.name:SetWidth(LIST_WIDTH - 18 - 16 - (info and (row.action:GetWidth() + 4) or 0))
         row.name:SetText(chain.title)
         local title = UI.QuestTitleColor()
         row.name:SetTextColor(title[1], title[2], title[3])
@@ -1055,7 +1088,8 @@ function Matrix:RefreshList()
         drawSegments(row, statuses, #chain.steps)
         local gridH = #statuses * 7
         local nameH = math.max(14, row.name:GetStringHeight() or 14)
-        local thisHeight = 6 + nameH + 3 + 12 + 6 + gridH + 8
+        local metaH = math.max(12, row.meta:GetStringHeight() or 12)
+        local thisHeight = 6 + nameH + 3 + metaH + 6 + gridH + 8
         row:SetHeight(thisHeight)
         row.sel:SetShown(chain.key == selectedKey)
         row:Show()
@@ -1101,6 +1135,11 @@ local function createNode(canvas)
     function n:OnMouseDownPass() tree.view:BeginDrag() end
     function n:OnClickPass()
         if tree.view:EndDrag() then return end -- that was a drag, not a click
+        if IsControlKeyDown() and self.step then
+            if detail then detail:Hide() end
+            QM.QuestText:Toggle(self.step.id, self.step.name, frame)
+            return
+        end
         if self.external then
             Matrix:ShowChainFor(self.external)
             return
@@ -1123,6 +1162,7 @@ local function createNode(canvas)
         else
             GameTooltip:AddLine("Click for options", 0.6, 0.6, 0.6)
         end
+        GameTooltip:AddLine("Ctrl-click to read the quest text", 0.6, 0.6, 0.6)
         GameTooltip:Show()
     end)
     n:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1279,7 +1319,7 @@ function Matrix:RefreshTree(jump)
     local viewW = tree.view:GetWidth()
     if not viewW or viewW < 100 then viewW = (frame:GetWidth() or WIDTH) - (QM.char.listCollapsed and 40 or LIST_WIDTH + 46) end
     local contentW = math.max(viewW, widest * (NODE_W + GAP_X) - GAP_X + PAD * 2)
-    local topPad = HUD_TOP + (tree.pill:IsShown() and PAD + 30 or PAD)
+    local topPad = HUD_TOP + (tree.pill:IsShown() and PAD + PILL_H + 4 or PAD)
     for r, d in ipairs(depths) do
         local rowSteps = byDepth[d]
         -- order by where their parents sit, so lines cross as little as possible
@@ -1316,7 +1356,7 @@ function Matrix:RefreshTree(jump)
         end
     end
     local rowsH = (#depths + (#outside > 0 and 1 or 0)) * (NODE_H + GAP_Y) - GAP_Y
-    local contentH = topPad + rowsH + PAD + HUD_BOTTOM + (tree.morePill:IsShown() and 30 or 0)
+    local contentH = topPad + rowsH + PAD + HUD_BOTTOM + (tree.morePill:IsShown() and PILL_H + 4 or 0)
     local canvas = tree.view.child
     canvas:SetSize(contentW, contentH)
 
@@ -1617,19 +1657,30 @@ function Matrix:ShowDetail(node)
     canShare = (canShare or holder) and true or false
     detail.share:SetShown(canShare)
 
+    detail.text:SetScript("OnClick", function()
+        detail:Hide()
+        QM.QuestText:Toggle(step.id, step.name, frame)
+    end)
+
     -- size to fit
     detail:Show()
     local bodyH = (detail.body:GetStringHeight() or 14 * #lines)
     local metaH = detail.meta:GetStringHeight() or 12
-    local buttons = canShare and 3 or 2
-    local buttonsH = buttons * 26
-    detail:SetHeight(14 + 16 + 4 + metaH + 8 + bodyH + 12 + buttonsH + 10)
-    detail.waypoint:ClearAllPoints()
-    detail.waypoint:SetPoint("BOTTOMLEFT", 14, 10 + (buttons - 1) * 26)
-    detail.tell:ClearAllPoints()
-    detail.tell:SetPoint("TOPLEFT", detail.waypoint, "BOTTOMLEFT", 0, -4)
-    detail.share:ClearAllPoints()
-    detail.share:SetPoint("TOPLEFT", detail.tell, "BOTTOMLEFT", 0, -4)
+    local shown = { detail.waypoint, detail.tell }
+    if canShare then shown[#shown + 1] = detail.share end
+    shown[#shown + 1] = detail.text
+    local step_ = detail.waypoint:GetHeight() + 4
+    local buttonsH = #shown * step_
+    local titleH = detail.title:GetStringHeight() or 16
+    detail:SetHeight(14 + titleH + 4 + metaH + 8 + bodyH + 12 + buttonsH + 10)
+    for i, b in ipairs(shown) do
+        b:ClearAllPoints()
+        if i == 1 then
+            b:SetPoint("BOTTOMLEFT", 14, 10 + (#shown - 1) * step_)
+        else
+            b:SetPoint("TOPLEFT", shown[i - 1], "BOTTOMLEFT", 0, -4)
+        end
+    end
 
     detail:ClearAllPoints()
     detail:SetPoint("TOPLEFT", node, "TOPRIGHT", 6, 0)
@@ -1696,11 +1747,35 @@ QM:On("QM_SETTINGS_CHANGED", function()
     if frame and QM:IsQuiet() then frame:Hide() end
     Matrix:Refresh()
 end)
+local function placeFrame()
+    frame:ClearAllPoints()
+    local size = QM.char.matrixSize
+    if size and size[1] and size[2] then
+        frame:SetSize(math.max(size[1], MIN_W), math.max(size[2], MIN_H))
+    else
+        frame:SetSize(WIDTH, HEIGHT)
+    end
+    local p = QM.char.matrixPoint
+    if p then frame:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else frame:SetPoint("CENTER") end
+end
+
 QM:On("QM_RESET_POSITIONS", function()
     QM.char.matrixSize = nil
-    if frame then
-        frame:ClearAllPoints()
-        frame:SetSize(WIDTH, HEIGHT)
-        frame:SetPoint("CENTER")
-    end
+    if frame then placeFrame() end
+end)
+
+-- another settings profile: its window spot, size and list state
+QM:On("QM_PROFILE_CHANGED", function()
+    if not frame then return end
+    placeFrame()
+    applyCollapse()
+    Matrix:Refresh()
+end)
+
+-- Text Scale changed in the game's options: the window was laid out for the old size
+local warnedScale = false
+QM:On("QM_TEXT_SCALE_CHANGED", function()
+    if not frame or warnedScale then return end
+    warnedScale = true
+    QM:Print("text size changed. Type /reload so Fellowstep can resize its windows to fit.")
 end)

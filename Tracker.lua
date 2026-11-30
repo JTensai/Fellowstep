@@ -1,6 +1,6 @@
 -- Fellowstep: Tracker
--- A small badge next to each quest in Blizzard's objective tracker (and the quest list
--- beside the world map) that says where you
+-- A small badge next to each quest in Blizzard's objective tracker, Questie's tracker when
+-- that replaces it, and the quest list beside the world map, that says where you
 -- stand in that quest's chain compared with your group:
 --   green check   everyone is on the same step
 --   red  -N       you are N steps behind someone: focus this one
@@ -71,10 +71,10 @@ local function getBadge(block, centered)
     local b = badges[block]
     if b then return b end
     b = CreateFrame("Button", nil, block)
-    b:SetSize(26, 14)
+    b:SetSize(UI.Px(26), UI.Px(14))
     b:SetFrameLevel(block:GetFrameLevel() + 5)
     b.icon = b:CreateTexture(nil, "OVERLAY")
-    b.icon:SetSize(14, 14)
+    b.icon:SetSize(UI.Px(14), UI.Px(14))
     b.icon:SetPoint(centered and "CENTER" or "RIGHT")
     b.icon:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
     b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -162,11 +162,44 @@ local function eachLogRow(fn)
     for row in pool:EnumerateActive() do fn(row, row.questID) end
 end
 
+-- Questie's tracker (when it's turned on it hides the game's): a pool of line buttons named
+-- linePool1..N; quest title lines have mode "quest" and carry the quest as line.Quest.
+-- Its buttons sit left of each line, so the badge goes right after the title text.
+local function questieTrackerShown()
+    local base = _G.Questie_BaseFrame
+    return base and base.IsVisible and base:IsVisible()
+end
+
+local function eachQuestieLine(fn)
+    if not questieTrackerShown() then return end
+    for i = 1, 500 do
+        local line = _G["linePool" .. i]
+        if not line then break end
+        local quest = rawget(line, "Quest")
+        if line.mode == "quest" and line.IsShown and line:IsShown() and type(quest) == "table" and type(quest.Id) == "number" then
+            fn(line, quest.Id)
+        end
+    end
+end
+
+local function placeInQuestie(b, line)
+    local label = line.label
+    if not (label and label.GetStringWidth) then
+        b:SetPoint("TOPRIGHT", line, "TOPRIGHT", 0, 0)
+        return
+    end
+    local w = math.min(label:GetStringWidth() or 0, label:GetWidth() or 0)
+    b:SetPoint("TOPLEFT", label, "TOPLEFT", w - UI.Px(4), 1)
+end
+
 function Tracker:Refresh()
     for _, b in pairs(badges) do b:Hide() end
     if QM:IsQuiet() or not inGroup() then return end
     eachBlock(function(block, id)
         if type(id) == "number" and block:IsShown() then paint(block, id) end
+    end)
+    eachQuestieLine(function(line, id)
+        paint(line, id, placeInQuestie, true)
     end)
     eachLogRow(function(row, id)
         if type(id) == "number" and row:IsShown() then paint(row, id, placeInLog, true) end
@@ -186,6 +219,27 @@ local function refreshSoon()
 end
 Tracker.RefreshSoon = refreshSoon
 
+-- Questie's tracker redraws through its own module (its loader is global) and lives in
+-- Questie_BaseFrame. Safe to call repeatedly: each piece is hooked once.
+local questieHooked = {}
+local function hookQuestie()
+    local loader = _G.QuestieLoader
+    if not questieHooked.module and type(loader) == "table" and type(loader.ImportModule) == "function" then
+        local ok, module = pcall(loader.ImportModule, loader, "QuestieTracker")
+        if ok and type(module) == "table" and type(module.Update) == "function" then
+            hooksecurefunc(module, "Update", refreshSoon)
+            questieHooked.module = true
+        end
+    end
+    local base = _G.Questie_BaseFrame
+    if not questieHooked.base and base and base.HookScript then
+        base:HookScript("OnShow", refreshSoon)
+        base:HookScript("OnSizeChanged", refreshSoon)
+        questieHooked.base = true
+        refreshSoon()
+    end
+end
+
 QM:On("QM_LOGIN", function()
     -- the tracker redraws on its own schedule; hook it so badges follow its blocks
     for _, name in ipairs({ "QuestObjectiveTracker", "CampaignQuestObjectiveTracker" }) do
@@ -198,6 +252,10 @@ QM:On("QM_LOGIN", function()
     end
     if type(_G.ObjectiveTracker_Update) == "function" then hooksecurefunc("ObjectiveTracker_Update", refreshSoon) end
     if type(_G.QuestLogQuests_Update) == "function" then hooksecurefunc("QuestLogQuests_Update", refreshSoon) end
+    hookQuestie()
+    -- Questie builds its tracker a little after login
+    C_Timer.After(5, hookQuestie)
+    C_Timer.After(20, hookQuestie)
     refreshSoon()
 end)
 QM:On("QM_PARTY_CHANGED", refreshSoon)
