@@ -47,11 +47,21 @@ end
 ---------------------------------------------------------------------------
 local panel, header, rows = nil, nil, {}
 
+--- Questie's own quest tracker, when it's on and replacing the game's.
+local function questieTracker()
+    local f = _G.Questie_BaseFrame
+    if f and f.IsShown and f:IsShown() then return f end
+    return nil
+end
+
 local function placePanel()
     panel:ClearAllPoints()
     local p = QM.char.syncPoint
+    local questie = questieTracker()
     if p then
         panel:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+    elseif questie then
+        panel:SetPoint("TOPRIGHT", questie, "TOPLEFT", -16, 0)
     elseif ObjectiveTrackerFrame then
         panel:SetPoint("TOPRIGHT", ObjectiveTrackerFrame, "TOPLEFT", -16, 0)
     else
@@ -67,10 +77,10 @@ local function createRow(index)
     row.icon:SetPoint("TOPLEFT", 2, -2)
     row.title = UI.Text(row, "quest")
     row.title:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 6, 0)
-    row.title:SetPoint("RIGHT", row, "RIGHT", -64, 0)
+    row.title:SetPoint("RIGHT", row, "RIGHT", -UI.Px(64), 0)
     row.sub = UI.Text(row, "small")
     row.sub:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -2)
-    row.sub:SetPoint("RIGHT", row, "RIGHT", -64, 0)
+    row.sub:SetPoint("RIGHT", row, "RIGHT", -UI.Px(64), 0)
     row.action = UI.Button(row, "Share", 58, 20)
     row.action:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, -4)
     row.action:SetScript("OnEnter", function(self)
@@ -96,7 +106,10 @@ local function createRow(index)
     return row
 end
 
+local HEADER_H = 26
+
 local function createPanel()
+    ROW_HEIGHT, WIDTH, HEADER_H = UI.Px(34), UI.Px(270), UI.Px(26)
     panel = CreateFrame("Frame", "FellowstepTogetherFrame", UIParent)
     panel:SetSize(WIDTH, 30)
     panel:SetClampedToScreen(true)
@@ -104,7 +117,7 @@ local function createPanel()
     placePanel()
 
     header = CreateFrame("Button", nil, panel)
-    header:SetSize(WIDTH, 26)
+    header:SetSize(WIDTH, HEADER_H)
     header:SetPoint("TOPLEFT")
     UI.HeaderBar(header)
     header.name = UI.Text(header, "header")
@@ -299,7 +312,7 @@ function Together:Refresh()
     panel.footer:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 4, -8 - shown * ROW_HEIGHT)
     panel.footer:SetText(table.concat(parts, " · "))
     local footerH = (#parts > 0) and ((panel.footer:GetStringHeight() or 12) + 6) or 0
-    panel:SetHeight(26 + 8 + shown * ROW_HEIGHT + footerH + 6)
+    panel:SetHeight(HEADER_H + 8 + shown * ROW_HEIGHT + footerH + 6)
 end
 
 ---------------------------------------------------------------------------
@@ -309,7 +322,7 @@ local toast
 
 local function createToast()
     toast = UI.Panel(UIParent, "FellowstepToast")
-    toast:SetSize(380, 92)
+    toast:SetSize(UI.Px(380), 92)
     toast:SetPoint("TOP", UIParent, "TOP", 0, -140)
     toast:SetFrameStrata("DIALOG")
     toast.icon = UI.StatusIcon(toast, 34)
@@ -322,7 +335,7 @@ local function createToast()
     toast.body:SetPoint("TOPLEFT", toast.title, "BOTTOMLEFT", 0, -4)
     toast.body:SetPoint("RIGHT", -30, 0)
     toast.primary = UI.Button(toast, "Share Quest", 120, 22, "primary")
-    toast.primary:SetPoint("BOTTOMLEFT", toast.icon, "BOTTOMRIGHT", 10, -34)
+    toast.primary:SetPoint("BOTTOMLEFT", toast, "BOTTOMLEFT", 14 + 34 + 10, 12)
     toast.secondary = UI.Button(toast, "Show on Map", 120, 22)
     toast.secondary:SetPoint("LEFT", toast.primary, "RIGHT", 8, 0)
     toast.close = UI.CloseButton(toast, function() toast:Hide() end)
@@ -349,6 +362,10 @@ function Together:Alert(opts)
     wire(toast.primary, opts.primary)
     wire(toast.secondary, opts.secondary)
     toast:Show()
+    -- grow to fit the text (it can be large: Options > Accessibility > Text Scale)
+    local textH = (toast.title:GetStringHeight() or 16) + 4 + (toast.body:GetStringHeight() or 14)
+    local buttonsH = (opts.primary or opts.secondary) and (toast.primary:GetHeight() + 10) or 0
+    toast:SetHeight(math.max(92, 14 + math.max(34, textH) + 10 + buttonsH + 12))
     if QM.char.alertSound and SOUNDKIT then
         pcall(PlaySound, SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 or SOUNDKIT.IG_QUEST_LIST_OPEN)
     end
@@ -421,4 +438,13 @@ QM:On("QM_SETTINGS_CHANGED", function() Together:Refresh() end)
 QM:On("QM_CHAINS_READY", function() Together:Refresh() end)
 QM:On("QM_RESET_POSITIONS", function()
     if panel then placePanel() end
+end)
+QM:On("QM_PROFILE_CHANGED", function()
+    if panel then placePanel() end
+end)
+-- Questie's tracker may show up after we placed the panel; follow it unless the panel was moved
+QM:On("QM_LOGIN", function()
+    C_Timer.After(5, function()
+        if panel and not QM.char.syncPoint then placePanel() end
+    end)
 end)

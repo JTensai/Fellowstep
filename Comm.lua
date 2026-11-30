@@ -13,6 +13,7 @@
 --   K;req;ids                  protocol 2: everyone, which of these have you completed? ids are
 --                              sorted, delta-coded in base 36, "." separated
 --   B;req;bits                 protocol 2 answer (whispered): one bit per asked id, 6 per character
+--   W / Y                      protocol 3: quest text request and answer (see QuestText.lua)
 -- An entry is "questID:state:have/need.have/need".
 
 local _, QM = ...
@@ -306,6 +307,7 @@ end
 local snapshots = {} -- [sender] = { seq, got, n, quests }
 
 local handlers = {}
+Comm.handlers = handlers -- other files add message types here; handlers get (sender, fields, channel, rawText)
 
 handlers.H = function(sender, f, channel)
     QM:Fire("QM_PEER_HELLO", sender, tonumber(f[2]) or 0, f[3], f[4] == "1", channel)
@@ -418,7 +420,7 @@ QM:RegisterEvent("CHAT_MSG_ADDON", function(_, prefix, text, channel, sender)
     end
     local f = split(text)
     local handler = handlers[f[1]]
-    if handler then handler(sender, f, channel) end
+    if handler then handler(sender, f, channel, text) end
 end)
 
 QM:On("QM_LOADED", function()

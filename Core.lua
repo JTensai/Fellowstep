@@ -10,7 +10,7 @@ do
     local v = getMeta and getMeta(ADDON_NAME, "Version")
     QM.version = (v and not v:find("@", 1, true)) and v or "dev"
 end
-QM.protocolVersion = 2 -- 2: group completion queries (K/B)
+QM.protocolVersion = 3 -- 2: group completion queries (K/B); 3: quest text (W/Y)
 
 ---------------------------------------------------------------------------
 -- Messages between our own modules (not network)
@@ -132,14 +132,29 @@ function QM.ShortName(full)
 end
 
 ---------------------------------------------------------------------------
--- Settings
+-- Settings and profiles
+-- Settings live in profiles shared by the whole account. Every character uses
+-- "Default" unless it picks another one, so alts get your settings for free.
+-- A few things stay with the character no matter the profile: companion mode
+-- (it marks a kid's character, not a taste) and test mode.
 ---------------------------------------------------------------------------
 local ACCOUNT_DEFAULTS = {
     debug = false,
 }
 
+local CHAR_ONLY = {
+    quiet = true,           -- companion mode: no UI at all on this character, still shares its quests
+    testMode = true,        -- fill the group with pretend players
+    profileMigrated = true,
+    fullChainDefault = true, -- pre-profile migration flag, kept so old data reads right
+}
+
 local CHAR_DEFAULTS = {
-    quiet = false,          -- companion mode: no UI at all, still syncs
+    quiet = false,
+    testMode = false,
+}
+
+local PROFILE_DEFAULTS = {
     syncEnabled = false,    -- "Stick Together" panel and alerts (off until you turn it on)
     alerts = true,
     alertSound = true,
@@ -147,7 +162,6 @@ local CHAR_DEFAULTS = {
     shareGrace = 20,        -- seconds after you accept a quest before warning that the partner lacks it
     syncPoint = nil,
     matrixPoint = nil,
-    testMode = false,       -- fill the group with pretend players
     testSize = 5,           -- group size test mode fills up to (2-5)
     minimapHidden = false,
     minimapAngle = 120,     -- degrees around the minimap (120 = the 11 o'clock spot)
@@ -157,9 +171,142 @@ local CHAR_DEFAULTS = {
     listCollapsed = false,  -- chain list on the left hidden
 }
 
+local DEFAULT_PROFILE = "Default"
+
 local function applyDefaults(target, defaults)
     for k, v in pairs(defaults) do
         if target[k] == nil then target[k] = v end
+    end
+end
+
+local function copyTable(t)
+    if type(t) ~= "table" then return t end
+    local out = {}
+    for k, v in pairs(t) do out[k] = copyTable(v) end
+    return out
+end
+
+local charStore, profileStore
+
+local Profiles = {}
+QM.Profiles = Profiles
+Profiles.DEFAULT = DEFAULT_PROFILE
+
+--- "Name - Realm", the key profiles are remembered under.
+function Profiles.CharKey()
+    local name = UnitName and UnitName("player") or "?"
+    local realm = GetRealmName and GetRealmName() or ""
+    return realm ~= "" and (name .. " - " .. realm) or name
+end
+
+function Profiles:Current()
+    return FellowstepDB.profileKeys[self.CharKey()] or DEFAULT_PROFILE
+end
+
+function Profiles:List()
+    local names = {}
+    for name in pairs(FellowstepDB.profiles) do names[#names + 1] = name end
+    table.sort(names, function(a, b)
+        if a == DEFAULT_PROFILE then return true end
+        if b == DEFAULT_PROFILE then return false end
+        return a:lower() < b:lower()
+    end)
+    return names
+end
+
+function Profiles:Exists(name)
+    return FellowstepDB.profiles[name] ~= nil
+end
+
+local function activate(name)
+    local profiles = FellowstepDB.profiles
+    if not profiles[name] then profiles[name] = {} end
+    applyDefaults(profiles[name], PROFILE_DEFAULTS)
+    if profiles[name].minimapAngle == 200 then profiles[name].minimapAngle = 120 end -- old default spot
+    profileStore = profiles[name]
+end
+
+local function changedProfile()
+    QM:Fire("QM_PROFILE_CHANGED")
+    QM:Fire("QM_MINIMAP_CHANGED")
+    QM:Fire("QM_SETTINGS_CHANGED")
+end
+
+--- Switch this character to a profile, making it (with default settings) if it's new.
+function Profiles:Use(name)
+    name = name and strtrim(name) or ""
+    if name == "" then return end
+    FellowstepDB.profileKeys[self.CharKey()] = (name ~= DEFAULT_PROFILE) and name or nil
+    activate(name)
+    changedProfile()
+end
+
+--- Make a new profile as a copy of the current one and switch to it.
+function Profiles:CreateFromCurrent(name)
+    name = name and strtrim(name) or ""
+    if name == "" or self:Exists(name) then return false end
+    FellowstepDB.profiles[name] = copyTable(profileStore)
+    self:Use(name)
+    return true
+end
+
+--- Overwrite the current profile with a copy of another one.
+function Profiles:CopyFrom(name)
+    local source = FellowstepDB.profiles[name]
+    if not source or name == self:Current() then return end
+    wipe(profileStore)
+    for k, v in pairs(source) do profileStore[k] = copyTable(v) end
+    applyDefaults(profileStore, PROFILE_DEFAULTS)
+    changedProfile()
+end
+
+function Profiles:Reset()
+    wipe(profileStore)
+    applyDefaults(profileStore, PROFILE_DEFAULTS)
+    changedProfile()
+end
+
+--- Delete a profile. Characters using it go back to Default.
+function Profiles:Delete(name)
+    if name == DEFAULT_PROFILE or not self:Exists(name) then return end
+    local wasCurrent = name == self:Current()
+    FellowstepDB.profiles[name] = nil
+    for key, profile in pairs(FellowstepDB.profileKeys) do
+        if profile == name then FellowstepDB.profileKeys[key] = nil end
+    end
+    if wasCurrent then
+        activate(DEFAULT_PROFILE)
+        changedProfile()
+    end
+end
+
+-- Before 0.6 everything was saved per character. The first character to log in
+-- seeds Default with its settings; any other character whose settings differ keeps
+-- them as a profile named after it, so nothing is lost, but still starts on Default.
+local function differs(a, b)
+    for k in pairs(PROFILE_DEFAULTS) do
+        local x, y = a[k], b[k]
+        if type(x) ~= "table" and type(y) ~= "table" and x ~= nil and x ~= y then return true end
+    end
+    return false
+end
+
+local function migrateCharacter(db, char)
+    if char.profileMigrated then return end
+    char.profileMigrated = true
+    local legacy = {}
+    for k, v in pairs(char) do
+        if not CHAR_ONLY[k] then legacy[k] = v end
+    end
+    for k in pairs(legacy) do char[k] = nil end
+    if not next(legacy) then return end
+    -- 0.5 made the full chain the default; settings from before that never moved over
+    if not char.fullChainDefault then legacy.condense = false end
+    if not db.profiles[DEFAULT_PROFILE] then
+        db.profiles[DEFAULT_PROFILE] = legacy
+    elseif differs(legacy, db.profiles[DEFAULT_PROFILE]) then
+        local key = Profiles.CharKey()
+        if not db.profiles[key] then db.profiles[key] = legacy end
     end
 end
 
@@ -170,17 +317,28 @@ QM:RegisterEvent("ADDON_LOADED", function(_, name)
     if name ~= ADDON_NAME then return end
     FellowstepDB = FellowstepDB or {}
     FellowstepCharDB = FellowstepCharDB or {}
-    applyDefaults(FellowstepDB, ACCOUNT_DEFAULTS)
-    applyDefaults(FellowstepCharDB, CHAR_DEFAULTS)
-    -- 0.5: the full chain is the new default; move everyone over once
-    if not FellowstepCharDB.fullChainDefault then
-        FellowstepCharDB.fullChainDefault = true
-        FellowstepCharDB.condense = false
-    end
-    -- the old default spot was 200 degrees; move characters still sitting there to the new one
-    if FellowstepCharDB.minimapAngle == 200 then FellowstepCharDB.minimapAngle = 120 end
-    QM.db = FellowstepDB
-    QM.char = FellowstepCharDB
+    local db, char = FellowstepDB, FellowstepCharDB
+    applyDefaults(db, ACCOUNT_DEFAULTS)
+    db.profiles = db.profiles or {}
+    db.profileKeys = db.profileKeys or {}
+    migrateCharacter(db, char)
+    char.fullChainDefault = true
+    applyDefaults(char, CHAR_DEFAULTS)
+    charStore = char
+    local current = Profiles:Current()
+    if not db.profiles[current] then current = DEFAULT_PROFILE; db.profileKeys[Profiles.CharKey()] = nil end
+    activate(current)
+    QM.db = db
+    -- QM.char reads and writes the active profile, except the few per-character keys
+    QM.char = setmetatable({}, {
+        __index = function(_, k)
+            if CHAR_ONLY[k] then return charStore[k] end
+            return profileStore[k]
+        end,
+        __newindex = function(_, k, v)
+            if CHAR_ONLY[k] then charStore[k] = v else profileStore[k] = v end
+        end,
+    })
     QM:Fire("QM_LOADED")
 end)
 
@@ -203,7 +361,8 @@ local function printHelp()
     QM:Print("  /fs settings  - open settings")
     QM:Print("  /fs test  - pretend players fill your group, to try every screen solo")
     QM:Print("  /fs together  - turn Stick Together on or off (panel + alerts when the group is out of step)")
-    QM:Print("  /fs quiet  - companion mode: hide all Fellowstep UI on this character (still syncs)")
+    QM:Print("  /fs quiet  - companion mode: hide all Fellowstep UI on this character (the group still sees its quests)")
+    QM:Print("  /fs profile [name]  - show or switch the settings profile (shared by all characters unless you pick one)")
     QM:Print("  /fs alerts  - turn Stick Together alerts on or off")
     QM:Print("  /fs reset  - reset window positions")
     QM:Print("  /fs status  - show who in your group has Fellowstep")
@@ -231,7 +390,7 @@ SlashCmdList.FELLOWSTEP = function(msg)
         QM:Fire("QM_SETTINGS_CHANGED")
     elseif cmd == "quiet" then
         QM.char.quiet = not QM.char.quiet
-        QM:Print("companion mode " .. (QM.char.quiet and "on: this character syncs silently and shows no UI" or "off"))
+        QM:Print("companion mode " .. (QM.char.quiet and "on: this character shows no UI, but the group still sees its quests" or "off"))
         QM:Fire("QM_SETTINGS_CHANGED")
     elseif cmd == "alerts" then
         QM.char.alerts = not QM.char.alerts
@@ -243,6 +402,19 @@ SlashCmdList.FELLOWSTEP = function(msg)
         QM.char.matrixPoint = nil
         QM:Fire("QM_RESET_POSITIONS")
         QM:Print("window positions reset")
+    elseif cmd == "profile" or cmd:find("^profile ") then
+        local name = strtrim(strtrim(msg or ""):sub(9))
+        if name == "" then
+            QM:Print("profile: |cffffd100" .. QM.Profiles:Current() .. "|r (all: " .. table.concat(QM.Profiles:List(), ", ") .. ")")
+        else
+            -- match an existing profile regardless of case
+            for _, existing in ipairs(QM.Profiles:List()) do
+                if existing:lower() == name:lower() then name = existing end
+            end
+            local fresh = not QM.Profiles:Exists(name)
+            if fresh then QM.Profiles:CreateFromCurrent(name) else QM.Profiles:Use(name) end
+            QM:Print((fresh and "made profile " or "switched to profile ") .. "|cffffd100" .. name .. "|r")
+        end
     elseif cmd == "status" then
         QM:Fire("QM_PRINT_STATUS")
     elseif cmd == "debug" then

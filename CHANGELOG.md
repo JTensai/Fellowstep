@@ -2,6 +2,10 @@
 
 ## 0.6.0
 - Works on retail WoW. Install Grail there for full quest chains; without it, Fellowstep uses the game's own storylines. QuestieDB is only for Forever.
+- Settings are shared by all your characters now. Everyone uses the Default profile unless you pick another one, make a new one, or give a character its own. Your current settings carry over. Companion mode and test mode still belong to each character.
+- Ctrl-click a quest in the Fellowstep window (or click Show Quest Text in its popup) to read its description and objectives beside the window. It comes from your quest log, or from a party member who has the quest.
+- Windows fit the bigger text from Options > Accessibility > Text Scale.
+- Tracker badges show up in Questie's quest tracker too, and the Stick Together panel sits next to it.
 
 ## 0.5.5
 - Fix the "tried to call the protected function QuestLogPushQuest" error. The game only lets you click its own Share button, so Share now opens the quest in your quest log with that button highlighted.
