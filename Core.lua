@@ -283,10 +283,20 @@ end
 -- Before 0.6 everything was saved per character. The first character to log in
 -- seeds Default with its settings; any other character whose settings differ keeps
 -- them as a profile named after it, so nothing is lost, but still starts on Default.
-local function differs(a, b)
-    for k in pairs(PROFILE_DEFAULTS) do
-        local x, y = a[k], b[k]
-        if type(x) ~= "table" and type(y) ~= "table" and x ~= nil and x ~= y then return true end
+local function same(x, y)
+    if type(x) ~= "table" or type(y) ~= "table" then return x == y end
+    for k, v in pairs(x) do if not same(v, y[k]) then return false end end
+    for k in pairs(y) do if x[k] == nil then return false end end
+    return true
+end
+
+-- every saved setting counts, window spots and folded zones too
+local function differs(legacy, profile)
+    for k, v in pairs(legacy) do
+        local default = PROFILE_DEFAULTS[k]
+        local theirs = profile[k]
+        if theirs == nil then theirs = default end
+        if not same(v, theirs) and not (v == default and profile[k] == nil) then return true end
     end
     return false
 end

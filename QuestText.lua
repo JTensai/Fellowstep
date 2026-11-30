@@ -213,6 +213,7 @@ local function createPanel(parent)
     panel:SetFrameStrata("HIGH")
     panel:SetFrameLevel(parent:GetFrameLevel() + 20)
     panel:EnableMouse(true)
+    panel:SetClampedToScreen(true)
     panel:SetSize(UI.Px(340), 400)
 
     panel.title = UI.Text(panel, "title")
@@ -288,12 +289,17 @@ end
 
 local function place(parent)
     panel:ClearAllPoints()
+    local width = panel:GetWidth() + 4
     local right = parent:GetRight() or 0
+    local left = parent:GetLeft() or 0
     local screen = UIParent:GetRight() or 1920
-    if right + panel:GetWidth() + 4 <= screen then
+    if right + width <= screen then
         panel:SetPoint("TOPLEFT", parent, "TOPRIGHT", 2, -24)
-    else
+    elseif left >= width then
         panel:SetPoint("TOPRIGHT", parent, "TOPLEFT", -2, -24)
+    else
+        -- no room either side: lay it over the window's right edge
+        panel:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, -24)
     end
 end
 
