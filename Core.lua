@@ -10,7 +10,7 @@ do
     local v = getMeta and getMeta(ADDON_NAME, "Version")
     QM.version = (v and not v:find("@", 1, true)) and v or "dev"
 end
-QM.protocolVersion = 3 -- 2: group completion queries (K/B); 3: quest text (W/Y)
+QM.protocolVersion = 4 -- 2: group completion queries (K/B); 3: quest text (W/Y); 4: objective names (O/L)
 
 ---------------------------------------------------------------------------
 -- Messages between our own modules (not network)

@@ -21,8 +21,10 @@ Chains.lua
 TestMode.lua
 Widgets.lua
 QuestText.lua
+Objectives.lua
 Together.lua
 Matrix.lua
+CatchUp.lua
 Settings.lua
 Minimap.lua
 Tracker.lua
