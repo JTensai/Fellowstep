@@ -182,6 +182,8 @@ local function makeListScroller(parent)
     return s
 end
 
+Matrix.MakeListScroller = makeListScroller
+
 ---------------------------------------------------------------------------
 -- Two-axis panning viewport (the tree). Drag to pan, wheel scrolls down,
 -- Shift + wheel scrolls sideways. Edges fade where there's more to see.
@@ -297,6 +299,56 @@ local function circleMask(frame, texture)
     texture:AddMaskTexture(mask)
 end
 
+-- What a member has to do on a quest, with their counts: "- Kobold Vermin slain   3/8".
+-- quest is their copy of the quest (nil when they don't have it yet).
+local hoveredAvatar
+local function addObjectiveLines(m, questID, quest, known)
+    local labels = QM.Objectives:Get(questID)
+    local objectives = quest and known and quest.objectives
+    if objectives and #objectives > 0 then
+        GameTooltip:AddLine(" ")
+        for i, o in ipairs(objectives) do
+            local label = labels and labels[i] or ("Objective " .. i)
+            local count = (o.need and o.need > 0) and (o.have .. "/" .. o.need) or (o.done and "Done" or "")
+            if o.done then
+                GameTooltip:AddDoubleLine("- " .. label, count, 0.6, 0.6, 0.6, 0.25, 0.75, 0.3)
+            else
+                GameTooltip:AddDoubleLine("- " .. label, count, 1, 1, 1, 1, 1, 1)
+            end
+        end
+        if not labels and QM.Objectives:Ask(m, questID) then
+            GameTooltip:AddLine("Getting objective names...", 0.6, 0.6, 0.6)
+        end
+        return
+    end
+    if quest and not known then
+        GameTooltip:AddLine("Counts unknown (no Fellowstep)", 0.6, 0.6, 0.6)
+        return
+    end
+    if quest then return end
+    -- not picked up yet: what the quest asks for
+    if labels then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("To do:", 1, 0.82, 0)
+        for _, label in ipairs(labels) do GameTooltip:AddLine("- " .. label, 1, 1, 1, true) end
+        return
+    end
+    local text = QM.Chains.ObjectivesText and QM.Chains:ObjectivesText(questID)
+    if text and text ~= "" then
+        if #text > 180 then text = text:sub(1, 177) .. "..." end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(text, 0.8, 0.8, 0.8, true)
+    end
+end
+
+-- names arrived while the tooltip is up: redraw it
+QM:On("QM_OBJECTIVES", function(_, questID)
+    local a = hoveredAvatar
+    if a and a.questID == questID and a:IsVisible() and GameTooltip:IsOwned(a) then
+        a:GetScript("OnEnter")(a)
+    end
+end)
+
 local function createAvatar(parent)
     local a = CreateFrame("Button", nil, parent)
     a:SetSize(AVATAR, AVATAR)
@@ -311,15 +363,22 @@ local function createAvatar(parent)
     a:SetScript("OnEnter", function(self)
         if not self.member then return end
         local m = self.member
+        hoveredAvatar = self
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(m.isPlayer and (QM.ShortName(m.name) .. " (you)") or QM.ShortName(m.name), classColor(m))
         local level = QM.Party:Level(m)
         local extra = m.fake and " · pretend player" or (not QM.Party:HasAddon(m) and " · no Fellowstep" or "")
         GameTooltip:AddLine(("Level %d%s"):format(level, extra), 0.8, 0.8, 0.8)
-        GameTooltip:AddLine(self.text or "", 1, 1, 1, true)
+        if self.questID then
+            if self.questName then GameTooltip:AddLine(self.questName, 1, 0.82, 0, true) end
+            GameTooltip:AddLine(self.status or "", 1, 1, 1, true)
+            addObjectiveLines(m, self.questID, self.quest, self.known)
+        else
+            GameTooltip:AddLine(self.text or "", 1, 1, 1, true)
+        end
         GameTooltip:Show()
     end)
-    a:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    a:SetScript("OnLeave", function() hoveredAvatar = nil; GameTooltip:Hide() end)
     -- let clicks and drags fall through to the node
     a:SetScript("OnMouseDown", function(self) if self:GetParent().OnMouseDownPass then self:GetParent():OnMouseDownPass() end end)
     a:SetScript("OnClick", function(self) local n = self:GetParent(); if n.OnClickPass then n:OnClickPass() end end)
@@ -425,6 +484,72 @@ local function applyCollapse()
     end
     tree:SetPoint("BOTTOMRIGHT", -10, FOOT)
     tree.collapse:SetText(collapsed and ">>" or "<<")
+end
+
+---------------------------------------------------------------------------
+-- Tabs under the window: Quest Chains / Catch Up
+---------------------------------------------------------------------------
+local TABS = { { key = "chains", text = "Quest Chains" }, { key = "catchup", text = "Catch Up" } }
+
+local function currentTab()
+    return QM.char.matrixTab == "catchup" and "catchup" or "chains"
+end
+
+local function applyTab()
+    local catchup = currentTab() == "catchup"
+    if frame.tabsNative and PanelTemplates_SetTab then
+        pcall(PanelTemplates_SetTab, frame, catchup and 2 or 1)
+    else
+        for i, t in ipairs(frame.tabs) do
+            if t.LockHighlight then
+                if (i == 2) == catchup then t:LockHighlight() else t:UnlockHighlight() end
+            end
+        end
+    end
+    if catchup then
+        list:Hide()
+        tree:Hide()
+        tree.collapse:Hide()
+        frame.status:Hide()
+        if detail then detail:Hide() end
+        frame.hint:SetText("Click a quest for a waypoint  ·  Ctrl-click for quest text")
+    else
+        tree:Show()
+        tree.collapse:Show()
+        frame.status:Show()
+        frame.hint:SetText(frame.chainHint)
+        applyCollapse()
+    end
+    QM.CatchUp:SetShown(catchup)
+end
+
+local function createTabs()
+    frame.tabs = {}
+    for i, def in ipairs(TABS) do
+        local t, template = UI.CreateFrame("Button", frame:GetName() .. "Tab" .. i, frame,
+            { "PanelTabButtonTemplate", "CharacterFrameTabButtonTemplate", "UIPanelButtonTemplate" })
+        frame.tabsNative = template ~= "UIPanelButtonTemplate"
+        -- newer tab art sits a few pixels apart; the older art overlaps
+        local modern = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("uiframe-tab-left") ~= nil
+        t:SetID(i)
+        t:SetText(def.text)
+        if PanelTemplates_TabResize then pcall(PanelTemplates_TabResize, t, 0) end
+        if (t:GetWidth() or 0) < 40 then t:SetSize(UI.Px(110), UI.Px(24)) end
+        if i == 1 then
+            t:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 12, 2)
+        else
+            t:SetPoint("LEFT", frame.tabs[i - 1], "RIGHT", (modern and frame.tabsNative) and 3 or -16, 0)
+        end
+        t:SetScript("OnClick", function()
+            QM.char.matrixTab = def.key
+            if PlaySound and SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_TAB then pcall(PlaySound, SOUNDKIT.IG_CHARACTER_INFO_TAB) end
+            applyTab()
+            Matrix:Refresh(true)
+        end)
+        frame.tabs[i] = t
+    end
+    frame.Tabs = frame.tabs
+    if PanelTemplates_SetNumTabs then pcall(PanelTemplates_SetNumTabs, frame, #TABS) end
 end
 
 local function createFrame()
@@ -614,7 +739,8 @@ local function createFrame()
     frame.hint = UI.Text(frame, "label")
     frame.hint:SetPoint("TOPLEFT", 70, -36)
     frame.hint:SetPoint("RIGHT", frame, "RIGHT", -60, 0)
-    frame.hint:SetText("Click a quest for options  ·  Ctrl-click for quest text  ·  Drag to pan  ·  Mouse wheel scrolls (Shift for sideways)")
+    frame.chainHint = "Click a quest for options  ·  Ctrl-click for quest text  ·  Drag to pan  ·  Mouse wheel scrolls (Shift for sideways)"
+    frame.hint:SetText(frame.chainHint)
 
     -- resize grip, bottom right
     frame:SetResizable(true)
@@ -672,7 +798,7 @@ local function createFrame()
         pending = true
         C_Timer.After(0.1, function()
             pending = false
-            if frame:IsShown() then Matrix:RefreshTree(false) end
+            if frame:IsShown() and currentTab() == "chains" then Matrix:RefreshTree(false) end
         end)
     end)
     local size = QM.char.matrixSize
@@ -680,6 +806,12 @@ local function createFrame()
 
     createDetail()
     applyCollapse()
+
+    local catchup = QM.CatchUp:Create(frame)
+    catchup:SetPoint("TOPLEFT", 10, -TOP)
+    catchup:SetPoint("BOTTOMRIGHT", -10, FOOT)
+    createTabs()
+    applyTab()
 end
 
 ---------------------------------------------------------------------------
@@ -772,7 +904,8 @@ local function showChainTooltip(row)
     if not chain then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     GameTooltip:SetText(chain.title, 1, 0.82, 0)
-    if chain.zoneName then GameTooltip:AddLine(chain.zoneName, 0.7, 0.7, 0.7) end
+    local count = ("%d %s"):format(#chain.steps, #chain.steps == 1 and "quest" or "quests")
+    GameTooltip:AddLine(chain.zoneName and (chain.zoneName .. " · " .. count) or count, 0.7, 0.7, 0.7)
     local first = chain.steps[1]
     if first and first.name and first.name ~= chain.title then
         GameTooltip:AddLine("Starts with " .. first.name, 0.7, 0.7, 0.7)
@@ -812,19 +945,24 @@ local function listRow(index)
     row.sel:SetVertexColor(1, 0.82, 0, 0.45)
     hl:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
     hl:SetBlendMode("ADD")
-    -- name on its own line (wraps rather than truncates), then quests/level, then the
-    -- per-player grid, then the sync note under the grid with the full width to itself
+    -- compact: the name on one line (the hover shows it in full), then the per-player grid
+    -- with the level range and sync note beside it
     row.name = UI.Text(row, "name")
-    row.name:SetPoint("TOPLEFT", 8, -6)
-    row.name:SetWidth(LIST_WIDTH - 18 - 16) -- explicit width so wrapped height is right on first draw
+    row.name:SetPoint("TOPLEFT", 8, -4)
+    row.name:SetWidth(LIST_WIDTH - 18 - 16)
     row.name:SetJustifyH("LEFT")
-    row.name:SetWordWrap(true)
+    row.name:SetWordWrap(false)
+    row.grid = CreateFrame("Frame", nil, row)
+    row.grid:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -4)
+    row.grid:SetSize(10, 4)
     row.meta = UI.Text(row, "muted")
-    row.meta:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
+    row.meta:SetPoint("LEFT", row.grid, "RIGHT", 8, 0)
+    row.meta:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    row.meta:SetJustifyH("LEFT")
     row.segments = {}
     -- Share / Ask button for this chain (see shareInfo)
-    row.action = UI.Button(row, "Share", 54, 20)
-    row.action:SetPoint("TOPRIGHT", -4, -4)
+    row.action = UI.Button(row, "Share", 46, 18)
+    row.action:SetPoint("TOPRIGHT", -4, -2)
     row.action:SetFrameLevel(row:GetFrameLevel() + 3)
     row.action:SetScript("OnClick", function(self)
         local a = self.info
@@ -869,10 +1007,19 @@ local function listRow(index)
     return row
 end
 
+-- One thin bar per player, one segment per quest. Kept narrow so the level and sync note
+-- fit beside it.
+local GRID_MAX = 104
 local function drawSegments(row, statuses, stepCount)
     for _, t in ipairs(row.segments) do t:Hide() end
-    local width = LIST_WIDTH - 18 - 16
-    local segW = math.max(3, math.min(18, math.floor((width - (stepCount - 1) * 2) / math.max(1, stepCount))))
+    local width = UI.Px(GRID_MAX)
+    local segW = math.max(2, math.min(UI.Px(10), math.floor((width - (stepCount - 1)) / math.max(1, stepCount))))
+    local barH, gap = 3, 1
+    local barsH = math.max(1, #statuses * (barH + gap) - gap)
+    -- at least as tall as the note beside it, with the bars centred
+    local gridH = math.max(barsH, math.ceil(row.meta:GetStringHeight() or 10))
+    local top = math.floor((gridH - barsH) / 2)
+    row.grid:SetSize(stepCount * (segW + 1) - 1, gridH)
     local k = 0
     for mi, memberStatuses in ipairs(statuses) do
         for si = 1, stepCount do
@@ -884,9 +1031,9 @@ local function drawSegments(row, statuses, stepCount)
             end
             local c = UI.SegmentColor(memberStatuses[si])
             t:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
-            t:SetSize(segW, 4)
+            t:SetSize(segW, barH)
             t:ClearAllPoints()
-            t:SetPoint("TOPLEFT", row.meta, "BOTTOMLEFT", (si - 1) * (segW + 2), -6 - (mi - 1) * 7)
+            t:SetPoint("TOPLEFT", row.grid, "TOPLEFT", (si - 1) * (segW + 1), -top - (mi - 1) * (barH + gap))
             t:Show()
         end
     end
@@ -1055,7 +1202,7 @@ function Matrix:RefreshList()
             if zone == OTHER_CLASS then isFolded = not QM.char.showOtherClass end
             h.toggle:SetTexture(isFolded and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
             h:Show()
-            y = y + UI.Px(24)
+            y = y + UI.Px(21)
         end
         local folded = closed[zone]
         if zone == OTHER_CLASS then folded = not QM.char.showOtherClass end
@@ -1082,18 +1229,17 @@ function Matrix:RefreshList()
         row.name:SetText(chain.title)
         local title = UI.QuestTitleColor()
         row.name:SetTextColor(title[1], title[2], title[3])
-        local levels = chain.minLevel and (chain.minLevel == chain.maxLevel and (" · Lv %d"):format(chain.minLevel) or (" · Lv %d-%d"):format(chain.minLevel, chain.maxLevel)) or ""
-        local sync = flag and (" · " .. UI.Hex(flagColor) .. flag .. "|r") or ""
-        row.meta:SetText(("%d %s%s%s"):format(#chain.steps, #chain.steps == 1 and "quest" or "quests", levels, sync))
+        local levels = chain.minLevel and (chain.minLevel == chain.maxLevel and ("Lv %d"):format(chain.minLevel) or ("Lv %d-%d"):format(chain.minLevel, chain.maxLevel)) or nil
+        local sync = flag and (UI.Hex(flagColor) .. flag .. "|r") or nil
+        row.meta:SetText(levels and sync and (levels .. " · " .. sync) or levels or sync or "")
         drawSegments(row, statuses, #chain.steps)
-        local gridH = #statuses * 7
-        local nameH = math.max(14, row.name:GetStringHeight() or 14)
-        local metaH = math.max(12, row.meta:GetStringHeight() or 12)
-        local thisHeight = 6 + nameH + 3 + metaH + 6 + gridH + 8
+        local nameH = math.max(UI.Px(12), row.name:GetStringHeight() or 12)
+        local besideH = row.grid:GetHeight()
+        local thisHeight = 4 + nameH + 4 + besideH + 5
         row:SetHeight(thisHeight)
         row.sel:SetShown(chain.key == selectedKey)
         row:Show()
-        y = y + thisHeight + 2
+        y = y + thisHeight + 1
         end
     end
     content:SetHeight(math.max(10, y))
@@ -1440,6 +1586,10 @@ function Matrix:RefreshTree(jump)
                 a:SetPoint("CENTER", n, "BOTTOMRIGHT", -12 - (shown - 1) * (AVATAR - 4), 1)
                 paintAvatar(a, m, kind)
                 a.text = (kind == "NEXT" and "Next up: " or "") .. text
+                a.questID, a.questName = step.id, step.name
+                a.status = kind == "NEXT" and ("Next up: " .. statusLabel(cell.status, cell.info)) or statusLabel(cell.status, cell.info)
+                a.quest = cell.info and cell.info.quest
+                a.known = cell.info and cell.info.objectivesKnown
                 a:Show()
             end
             if m.isPlayer and not focus and (isOnIt(cell.status) or cell.status == S.AVAILABLE) then focus = step.id end
@@ -1511,6 +1661,8 @@ function Matrix:RefreshTree(jump)
                 a:SetPoint("CENTER", n, "BOTTOMRIGHT", -12 - (shown - 1) * (AVATAR - 4), 1)
                 paintAvatar(a, m, "ACTIVE")
                 a.text = text
+                local _, known = QM.Party:GetQuest(m, o.id)
+                a.questID, a.questName, a.status, a.quest, a.known = o.id, o.name, text, q, known
                 a:Show()
             end
         end
@@ -1560,6 +1712,10 @@ end
 
 function Matrix:Refresh(jump)
     if not frame or not frame:IsShown() then return end
+    if currentTab() == "catchup" then
+        QM.CatchUp:Refresh()
+        return
+    end
     local changedSelection
     if not QM.char.listCollapsed then
         changedSelection = self:RefreshList()
@@ -1730,6 +1886,7 @@ function Matrix:ShowChainFor(questID)
     end
     if not frame then createFrame() end
     if list.filter then list.search:SetText("") end
+    if currentTab() ~= "chains" then QM.char.matrixTab = "chains"; applyTab() end
     pinnedChain = chain
     if not QM.Chains:CanDo(chain, QM.Party:Members()[1]) then QM.char.showOtherClass = true end
     if QM.char.collapsedZones then QM.char.collapsedZones[chain.zoneName or "?"] = nil end
@@ -1768,7 +1925,7 @@ end)
 QM:On("QM_PROFILE_CHANGED", function()
     if not frame then return end
     placeFrame()
-    applyCollapse()
+    applyTab()
     Matrix:Refresh()
 end)
 

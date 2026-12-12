@@ -14,6 +14,7 @@
 --                              sorted, delta-coded in base 36, "." separated
 --   B;req;bits                 protocol 2 answer (whispered): one bit per asked id, 6 per character
 --   W / Y                      protocol 3: quest text request and answer (see QuestText.lua)
+--   O / L                      protocol 4: objective names request and answer (see Objectives.lua)
 -- An entry is "questID:state:have/need.have/need".
 
 local _, QM = ...

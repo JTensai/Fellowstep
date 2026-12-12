@@ -170,6 +170,20 @@ function Chains:ObjectivesText(id)
     return text
 end
 
+--- Raw access for the catch-up finder (CatchUp.lua).
+function Chains:Source() return source end
+function Chains:Field(id, name) if not Q then return nil end return field(id, name) end
+function Chains:ForMe(id) return forMyFaction(id) end
+function Chains:AllQuestIds()
+    if not Q or not Q.GetAllIds then return {} end
+    local ok, ids = pcall(Q.GetAllIds)
+    return ok and type(ids) == "table" and ids or {}
+end
+function Chains:ZoneName(zone)
+    if not zone or zone <= 0 or not C_Map.GetAreaInfo then return nil end
+    return C_Map.GetAreaInfo(zone)
+end
+
 local HUB_CHILDREN = 3
 local isHub
 --- A quest that unlocks several separate follow-ups, like a zone's intro quest.
@@ -626,6 +640,12 @@ local function uiMapForArea(areaId)
     if (not mapID or mapID == 0) and subZoneParent[areaId] then mapID = areaToMap[subZoneParent[areaId]] end
     if mapID == 0 then return nil end
     return mapID
+end
+
+--- The quest giver's spot for any quest id (see StarterLocation).
+function Chains:QuestStart(id)
+    if not Q then return nil end
+    return self:StarterLocation(buildNode(id))
 end
 
 --- { name, uiMapID, x, y } (x, y in 0-100) for the step's quest giver, or nil.
