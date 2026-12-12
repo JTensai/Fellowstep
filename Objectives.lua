@@ -6,7 +6,9 @@
 --
 -- Messages (protocol 4):
 --   O;questID                  please send me this quest's objective names (directed)
---   L;questID;name;name...     the names, in objective order (";" and "|" escaped)
+--   L;questID;first;total;name;name...
+--                              names first..first+k-1 of total, in objective order (";" and
+--                              "|" escaped); long lists come in several messages
 
 local _, QM = ...
 
@@ -121,24 +123,41 @@ QM.Comm.handlers.O = function(sender, f)
     if not questID then return end
     local labels = Obj:Get(questID)
     if not labels then return end
-    local text = "L;" .. questID
-    for _, label in ipairs(labels) do
-        local piece = escape(label:sub(1, 70))
-        if #text + 1 + #piece > 180 then break end
-        text = text .. ";" .. piece
+    local first, text = 1, nil
+    local function flush(nextFirst)
+        if text then QM.Comm:SendRaw(text, "WHISPER", sender) end
+        first, text = nextFirst, nil
     end
-    QM.Comm:SendRaw(text, "WHISPER", sender)
+    for i, label in ipairs(labels) do
+        local piece = escape(label:sub(1, 70))
+        if text and #text + 1 + #piece > 180 then flush(i) end
+        text = (text or ("L;%d;%d;%d"):format(questID, first, #labels)) .. ";" .. piece
+    end
+    flush()
 end
 
+local partial = {} -- [questID] = { total, labels, got }
+
 QM.Comm.handlers.L = function(_, f)
-    local questID = tonumber(f[2])
-    if not questID then return end
-    local labels = {}
-    for k = 3, #f do labels[#labels + 1] = unescape(f[k]) end
-    if #labels == 0 then return end
+    local questID, first, total = tonumber(f[2]), tonumber(f[3]), tonumber(f[4])
+    if not questID or not first or not total or total < 1 or total > 20 then return end
+    local p = partial[questID]
+    if not p or p.total ~= total then
+        p = { total = total, labels = {}, got = 0 }
+        partial[questID] = p
+    end
+    for k = 5, #f do
+        local i = first + k - 5
+        if i <= total and not p.labels[i] then
+            p.labels[i] = unescape(f[k])
+            p.got = p.got + 1
+        end
+    end
+    if p.got < total then return end
+    partial[questID] = nil
     -- our own log knows best; only keep what we couldn't read ourselves
     if not (QM.Log.active[questID] and fromObjectives(QM.Log.active[questID].objectives)) then
-        remember(questID, labels)
+        remember(questID, p.labels)
     end
     asked[questID] = nil
     QM:Fire("QM_OBJECTIVES", questID)

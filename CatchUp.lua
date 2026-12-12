@@ -91,22 +91,31 @@ local function prereqs(q)
     return q
 end
 
---- Can the member get to this quest: earlier quests done, or in this same batch?
-local function reachable(q, m, inBatch)
+--- Can the member get to this quest: each earlier quest is done, or is itself in this
+--- batch and reachable by them (checked all the way up). memo is per member.
+local function reachable(q, m, inBatch, memo, level)
     local Party = QM.Party
+    if memo[q.id] ~= nil then return memo[q.id] end
+    memo[q.id] = false -- guards against loops in the data
+    local function ok(p)
+        if Party:IsCompleted(m, p) then return true end
+        local pq = inBatch[p]
+        return pq and pq.rl <= level and reachable(pq, m, inBatch, memo, level) or false
+    end
     for _, x in ipairs(q.exclusive) do
         if Party:IsCompleted(m, x) then return false end
     end
     for _, p in ipairs(q.preGroup) do
-        if not Party:IsCompleted(m, p) and not inBatch[p] then return false end
+        if not ok(p) then return false end
     end
     if #q.preSingle > 0 then
         local any = false
         for _, p in ipairs(q.preSingle) do
-            if Party:IsCompleted(m, p) or inBatch[p] then any = true break end
+            if ok(p) then any = true break end
         end
         if not any then return false end
     end
+    memo[q.id] = true
     return true
 end
 
@@ -140,7 +149,7 @@ function CatchUp:Compute()
         for _, q in ipairs(list) do
             if q.ql >= minQL and q.ql <= maxQL and q.rl <= low + 1 then
                 batch[#batch + 1] = prereqs(q)
-                inBatch[q.id] = true
+                inBatch[q.id] = q
             end
         end
     end
@@ -152,6 +161,8 @@ function CatchUp:Compute()
     end
     Party:RequestCompleted(ask)
 
+    local memos = {}
+    for _, m in ipairs(members) do memos[m] = {} end
     local zones, pending = {}, false
     local gray = grayLevel(high)
     for _, q in ipairs(batch) do
@@ -160,7 +171,7 @@ function CatchUp:Compute()
             local done = Party:IsCompleted(m, q.id)
             if done == nil then pending = true end
             local level = Party:Level(m)
-            local can = not done and q.rl <= level and reachable(q, m, inBatch)
+            local can = not done and q.rl <= level and reachable(q, m, inBatch, memos[m], level)
             if not can then together = false end
             if behind and m == behind then
                 needsIt = can
