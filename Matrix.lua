@@ -606,14 +606,57 @@ local function createFrame()
     box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     list.search = box
+
+    -- status filters: tick to show only those chains; none ticked shows all
+    local filters = CreateFrame("Frame", nil, list)
+    filters:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -6, -2)
+    filters:SetPoint("RIGHT", list, "RIGHT", -8, 0)
+    filters:SetHeight(UI.Px(22))
+    local FILTERS = {
+        { key = "behind", label = "Behind", color = UI.C.red, tip = "Chains where you're behind someone in the group." },
+        { key = "same", label = "Same", color = UI.C.green, tip = "Chains where everyone is on the same step." },
+        { key = "ahead", label = "Ahead", color = UI.C.blue, tip = "Chains where someone else is behind you." },
+    }
+    local prev
+    for _, f in ipairs(FILTERS) do
+        local key = f.key
+        local c = UI.Check(filters, f.label,
+            function() return QM.char.listFilters and QM.char.listFilters[key] end,
+            function(v)
+                local t = QM.char.listFilters or {}
+                t[key] = v or nil
+                QM.char.listFilters = t
+                Matrix:Refresh()
+            end)
+        c:SetSize(UI.Px(20), UI.Px(20))
+        c.label:SetFontObject(UI.Font("small"))
+        c.label:SetPoint("LEFT", c, "RIGHT", 1, 0)
+        c.label:SetTextColor(f.color[1], f.color[2], f.color[3])
+        c:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText("Show: " .. f.label, 1, 1, 1)
+            GameTooltip:AddLine(f.tip, nil, nil, nil, true)
+            GameTooltip:AddLine("Tick more than one to see either. Untick all to see every chain.", 0.7, 0.7, 0.7, true)
+            GameTooltip:Show()
+        end)
+        c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        if prev then
+            c:SetPoint("LEFT", prev.label, "RIGHT", 10, 0)
+        else
+            c:SetPoint("LEFT", filters, "LEFT", 0, 0)
+        end
+        prev = c
+    end
+    list.filters = filters
+
     list.empty = UI.Text(list, "muted")
-    list.empty:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -2, -10)
+    list.empty:SetPoint("TOPLEFT", filters, "BOTTOMLEFT", 4, -8)
     list.empty:SetPoint("RIGHT", -14, 0)
     list.empty:SetWordWrap(true)
     list.empty:Hide()
 
     list.scroll = makeListScroller(list)
-    list.scroll:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -10, -6)
+    list.scroll:SetPoint("TOPLEFT", filters, "BOTTOMLEFT", -4, -2)
     list.scroll:SetPoint("BOTTOMRIGHT", -12, 6)
     list.scroll.child:SetWidth(LIST_WIDTH - 18)
     list.rows, list.headers = {}, {}
@@ -895,7 +938,19 @@ local function chainSummary(chain)
     else
         flag, flagColor = "Same step", UI.C.green
     end
-    return statuses, flag, flagColor, people
+    -- Where you stand, for the list filters: by position alone, so "you need level 17"
+    -- still counts as behind and "Bigbob can't take it yet" still counts as you ahead.
+    local kind
+    if unknown or not flag then
+        kind = nil
+    elseif me and me.behind then
+        kind = "behind"
+    elseif #behind > 0 or #stuck > 0 then
+        kind = "ahead"
+    else
+        kind = "same"
+    end
+    return statuses, flag, flagColor, people, kind
 end
 
 -- Hover preview for a chain in the list: where everyone is, before you click it.
@@ -957,8 +1012,12 @@ local function listRow(index)
     row.grid:SetSize(10, 4)
     row.meta = UI.Text(row, "muted")
     row.meta:SetPoint("LEFT", row.grid, "RIGHT", 8, 0)
-    row.meta:SetPoint("RIGHT", row, "RIGHT", -6, 0)
     row.meta:SetJustifyH("LEFT")
+    -- the sync note sits against the right edge so every row's note lines up
+    row.flag = UI.Text(row, "muted")
+    row.flag:SetPoint("LEFT", row.meta, "RIGHT", 6, 0)
+    row.flag:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+    row.flag:SetJustifyH("RIGHT")
     row.segments = {}
     -- Share / Ask button for this chain (see shareInfo)
     row.action = UI.Button(row, "Share", 46, 18)
@@ -1017,7 +1076,7 @@ local function drawSegments(row, statuses, stepCount)
     local barH, gap = 3, 1
     local barsH = math.max(1, #statuses * (barH + gap) - gap)
     -- at least as tall as the note beside it, with the bars centred
-    local gridH = math.max(barsH, math.ceil(row.meta:GetStringHeight() or 10))
+    local gridH = math.max(barsH, math.ceil(row.meta:GetStringHeight() or 10), math.ceil(row.flag:GetStringHeight() or 10))
     local top = math.floor((gridH - barsH) / 2)
     row.grid:SetSize(stepCount * (segW + 1) - 1, gridH)
     local k = 0
@@ -1156,10 +1215,28 @@ function Matrix:RefreshList()
         if chain.otherClass then notMine[#notMine + 1] = chain else mine[#mine + 1] = chain end
     end
     for _, chain in ipairs(notMine) do mine[#mine + 1] = chain end
-    chains = mine
+    -- status filters (Behind / Same / Ahead): none ticked shows everything
+    local want = QM.char.listFilters
+    local filtering = want and (want.behind or want.same or want.ahead) or false
+    local summaries, kept = {}, {}
+    for _, chain in ipairs(mine) do
+        local statuses, flag, flagColor, people, kind = chainSummary(chain)
+        if not filtering or (kind and want[kind]) or (pinnedChain and chain.key == pinnedChain.key) then
+            summaries[chain] = { statuses, flag, flagColor, people }
+            kept[#kept + 1] = chain
+        end
+    end
+    chains = kept
+    local anyFilter = list.filter ~= nil or filtering
     if list.empty then
-        list.empty:SetText(list.filter and ("No party quests match \"%s\"."):format(list.filter) or "")
-        list.empty:SetShown(list.filter ~= nil and #chains == 0)
+        local msg = ""
+        if list.filter then
+            msg = ("No party quests match \"%s\"."):format(list.filter)
+        elseif filtering then
+            msg = "No chains match the ticked filters."
+        end
+        list.empty:SetText(msg)
+        list.empty:SetShown(anyFilter and #chains == 0)
     end
     local content = list.scroll.child
     for _, r in ipairs(list.rows) do r:Hide() end
@@ -1206,12 +1283,13 @@ function Matrix:RefreshList()
         end
         local folded = closed[zone]
         if zone == OTHER_CLASS then folded = not QM.char.showOtherClass end
-        if folded and not list.filter then
+        if folded and not anyFilter then
             -- zone folded away: skip its chains
         else
         ri = ri + 1
         local row = listRow(ri)
-        local statuses, flag, flagColor, people = chainSummary(chain)
+        local s = summaries[chain]
+        local statuses, flag, flagColor, people = s[1], s[2], s[3], s[4]
         row.key = chain.key
         row.chain, row.people = chain, people
         row:ClearAllPoints()
@@ -1230,8 +1308,9 @@ function Matrix:RefreshList()
         local title = UI.QuestTitleColor()
         row.name:SetTextColor(title[1], title[2], title[3])
         local levels = chain.minLevel and (chain.minLevel == chain.maxLevel and ("Lv %d"):format(chain.minLevel) or ("Lv %d-%d"):format(chain.minLevel, chain.maxLevel)) or nil
-        local sync = flag and (UI.Hex(flagColor) .. flag .. "|r") or nil
-        row.meta:SetText(levels and sync and (levels .. " · " .. sync) or levels or sync or "")
+        row.meta:SetText(levels or "")
+        row.flag:SetText(flag or "")
+        if flag then row.flag:SetTextColor(flagColor[1], flagColor[2], flagColor[3]) end
         drawSegments(row, statuses, #chain.steps)
         local nameH = math.max(UI.Px(12), row.name:GetStringHeight() or 12)
         local besideH = row.grid:GetHeight()
