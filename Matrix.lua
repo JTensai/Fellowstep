@@ -1975,8 +1975,14 @@ function Matrix:ShowChainFor(questID)
     self:Refresh(true)
 end
 
-QM:On("QM_TOGGLE_MATRIX", function() Matrix:Toggle() end)
-QM:On("QM_SHOW_CHAIN", function(_, questID) Matrix:ShowChainFor(questID) end)
+-- with Trail view on in settings, /fs and the tracker open that window instead
+local function trailOn() return QM.char and QM.char.trailView and QM.Trail end
+QM:On("QM_TOGGLE_MATRIX", function()
+    if trailOn() then QM.Trail:Toggle() else Matrix:Toggle() end
+end)
+QM:On("QM_SHOW_CHAIN", function(_, questID)
+    if trailOn() then QM.Trail:ShowChainFor(questID) else Matrix:ShowChainFor(questID) end
+end)
 QM:On("QM_PARTY_CHANGED", function() Matrix:Refresh() end)
 QM:On("QM_CHAINS_READY", function() Matrix:Refresh(true) end)
 QM:On("QM_SETTINGS_CHANGED", function()

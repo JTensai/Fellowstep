@@ -22,6 +22,13 @@ Type `/fs`, or left-click the minimap button. The left side lists every chain an
 
 By default the tree is condensed to the quests your party is on; notes at the top and bottom say how many more there are. Drag to move around, use the mouse wheel to scroll, and hold Shift for sideways. The `<<` button hides the chain list to give the tree more room. Click a quest to mark its quest giver on your map, tell the party where to get it, or share it. Ctrl-click a quest to read its quest text beside the window, from your own quest log or a party member's.
 
+## Trail view (preview)
+Turn it on in settings, or type `/fs trail`. Then `/fs` and the minimap button open the Trail view instead.
+- Every chain is a trail with a dot per quest. Each player's class icon stands on the quest they're on: blue ring means on it, gold and glowing means ready to turn in, grey means it's their next quest.
+- Chains are sorted into **Catch up first** (someone is behind and can catch up now), **In step** and **Waiting** (someone needs a level or an earlier quest). The ring at the top shows how many chains you're in step on.
+- The side panel names the best zone to quest in together and lists next steps: quests to share, who needs to pick something up, turn-ins, and anyone far away.
+- Click a chain to open it: its quests as cards, and Map, Share, Tell party, Quest text and Tree buttons for the one you pick. Hover a player for their objectives.
+
 ## Settings
 Click **Settings** at the bottom of the Fellowstep window, right-click the minimap button, type `/fs settings`, or go to Esc > Options > AddOns > Fellowstep.
 - **Profiles:** settings are shared by all your characters through the Default profile. Make other profiles, copy one into another, or give a character its own settings. Companion mode and test mode always stay per character. `/fs profile <name>` switches from chat.
@@ -31,7 +38,7 @@ Click **Settings** at the bottom of the Fellowstep window, right-click the minim
 - **Test mode:** fills your group with pretend players built from your own quest log. One is a step behind, one matches you, one is ahead and ready to turn in, one is off doing other quests. Choose a group size from 2 to 5. Party messages stay in your own chat while it's on.
 
 ## Commands
-`/fs`, `/fs settings`, `/fs profile`, `/fs test`, `/fs together`, `/fs quiet`, `/fs alerts`, `/fs reset`, `/fs status`, `/fs debug`
+`/fs`, `/fs trail`, `/fs settings`, `/fs profile`, `/fs test`, `/fs together`, `/fs quiet`, `/fs alerts`, `/fs reset`, `/fs status`, `/fs debug`
 
 ## How it talks
 It uses its own hidden addon messages (prefix `Fellowstep`) to the party. It sends your active quests and objective counts, and it answers "have you completed quest X?" questions. Players without Fellowstep still show whether they have a quest, using the game's own party info.

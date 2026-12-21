@@ -6,6 +6,7 @@
 - New Catch Up tab under the window. It finds the zones where your group has the most quests for the lowest member's level that none of you have done, plus the ones only they still need. Click a quest for a waypoint to its quest giver. Needs QuestieDB.
 - The sync note in the chain list ("Same step", "You're behind", "Bigbob is behind") now sits against the right edge so they all line up.
 - Behind / Same / Ahead checkboxes under the search box show only those chains. Tick more than one to see either; untick all to see everything.
+- New Trail view (preview): turn it on in settings or with `/fs trail`. Every chain is a trail with a dot per quest, and each player's icon stands on the quest they're on. Chains are sorted into Catch up first, In step and Waiting. The side panel names the best zone to quest in together and lists what to do next. Click a chain to see its quests with Map, Share and Quest text buttons. The tree window is still there (Tree view button).
 
 ## 0.6.0
 - Works on retail WoW. Install Grail there for full quest chains; without it, Fellowstep uses the game's own storylines. QuestieDB is only for Forever.
