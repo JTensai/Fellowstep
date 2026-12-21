@@ -953,7 +953,10 @@ local function drawLane(lane, a, width)
             t:Show()
         end
     end
-    for i = ti + 1, #lane.tokens do lane.tokens[i]:Hide(); lane.tokens[i].x = nil end
+    for i = ti + 1, #lane.tokens do
+        local t = lane.tokens[i]
+        t:Hide(); t.x = nil; moving[t] = nil
+    end
 
     -- open?
     local height = LANE_H
@@ -1134,7 +1137,9 @@ local function bestZone(list)
             local z = zones[name]
             if not z then z = { name = name, chains = 0, all = 0, catch = 0 }; zones[name] = z; order[#order + 1] = z end
             z.chains = z.chains + 1
-            if a.kind ~= "waiting" then z.all = z.all + 1 end
+            -- counts as "everyone can do" only when every party member is in it
+            local everyone = #a.considered >= #QM.Party:Members()
+            if everyone and a.kind ~= "waiting" then z.all = z.all + 1 end
             if a.kind == "catchup" then
                 z.catch = z.catch + 1
                 if not z.target then
@@ -1570,6 +1575,7 @@ local function createFrame()
     local tick = 0
     frame:SetScript("OnUpdate", function(_, elapsed)
         for t in pairs(moving) do
+            if not t.x or not t.goalX then moving[t] = nil break end
             local k = math.min(1, elapsed * 10)
             t.x = t.x + (t.goalX - t.x) * k
             t.y = t.y + (t.goalY - t.y) * k
