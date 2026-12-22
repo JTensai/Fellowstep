@@ -29,6 +29,13 @@ Turn it on in settings, or type `/fs trail`. Then `/fs` and the minimap button o
 - The side panel names the best zone to quest in together and lists next steps: quests to share, who needs to pick something up, turn-ins, and anyone far away.
 - Click a chain to open it: its quests as cards, and Map, Share, Tell party, Quest text and Tree buttons for the one you pick. Hover a player for their objectives.
 
+## Guild mode (preview)
+Turn it on in settings or with `/fs guild`, on every player's PC. Then the Trail view gets a **Party / Guild** switch.
+- Your quest progress goes to guildmates over a hidden guild addon channel, so you don't need to be grouped.
+- Each copy saves what it last heard from every guildmate. When someone is offline, the Guild tab still shows their trail position, faded, with "as of 2 days ago".
+- Copies pass saved progress along: if Naomi played while you were offline but someone else in the guild was on, you get her progress from them when you log in.
+- The Guild tab shows the 4 guildmates heard from most recently. **Pick guildmates** at the bottom chooses exactly who to show.
+
 ## Settings
 Click **Settings** at the bottom of the Fellowstep window, right-click the minimap button, type `/fs settings`, or go to Esc > Options > AddOns > Fellowstep.
 - **Profiles:** settings are shared by all your characters through the Default profile. Make other profiles, copy one into another, or give a character its own settings. Companion mode and test mode always stay per character. `/fs profile <name>` switches from chat.
@@ -38,7 +45,7 @@ Click **Settings** at the bottom of the Fellowstep window, right-click the minim
 - **Test mode:** fills your group with pretend players built from your own quest log. One is a step behind, one matches you, one is ahead and ready to turn in, one is off doing other quests. Choose a group size from 2 to 5. Party messages stay in your own chat while it's on.
 
 ## Commands
-`/fs`, `/fs trail`, `/fs settings`, `/fs profile`, `/fs test`, `/fs together`, `/fs quiet`, `/fs alerts`, `/fs reset`, `/fs status`, `/fs debug`
+`/fs`, `/fs trail`, `/fs guild`, `/fs settings`, `/fs profile`, `/fs test`, `/fs together`, `/fs quiet`, `/fs alerts`, `/fs reset`, `/fs status`, `/fs debug`
 
 ## How it talks
 It uses its own hidden addon messages (prefix `Fellowstep`) to the party. It sends your active quests and objective counts, and it answers "have you completed quest X?" questions. Players without Fellowstep still show whether they have a quest, using the game's own party info.

@@ -164,6 +164,26 @@ local function onIt(st) return st == S.ACTIVE or st == S.READY end
 
 local function short(m) return QM.ShortName(m.name) end
 
+--- Party (your group) or Guild (guildmates, online or not).
+local function guildView()
+    return QM.char.trailSource == "guild" and QM.Guild and QM.Guild:IsOn() or false
+end
+
+local function roster()
+    if guildView() then return QM.Guild:Members() end
+    return QM.Party:Members()
+end
+
+local function membersFor(chain)
+    local out = {}
+    for _, m in ipairs(roster()) do
+        if m.isPlayer or QM.Chains:CanDo(chain, m) then out[#out + 1] = m end
+    end
+    return out
+end
+
+local function offline(m) return m.guild and not m.online end
+
 local function classRGB(m)
     local classFile = QM.Party:ClassFile(m)
     local c = classFile and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile]
@@ -182,7 +202,7 @@ end
 -- (waiting to hear what someone finished), "solo" (nobody to compare with).
 local function analyze(chain)
     local Chains, Party = QM.Chains, QM.Party
-    local members = Chains:MembersFor(chain)
+    local members = membersFor(chain)
     local me = members[1]
     local n = #chain.steps
     local a = { chain = chain, n = n, rows = {}, members = members }
@@ -407,6 +427,9 @@ local function tokenTooltip(t)
     GameTooltip:SetText(short(m) .. (m.isPlayer and " (you)" or ""), c[1], c[2], c[3])
     local extra = m.fake and " · pretend player" or (not r.addon and " · no Fellowstep" or "")
     GameTooltip:AddLine(("Level %d%s"):format(QM.Party:Level(m), extra), 0.8, 0.8, 0.8)
+    if offline(m) then
+        GameTooltip:AddLine("Offline · as of " .. QM.Guild.AgeText(QM.Guild:Age(m)), 0.6, 0.6, 0.6)
+    end
     local step = a.chain.steps[r.spot]
     if r.out then
         GameTooltip:AddLine("This chain isn't for your class.", 1, 1, 1, true)
@@ -508,7 +531,7 @@ local function paintToken(t, r)
     end
     local waiting = r.kind == "NEXT" or r.kind == "DONE"
     t.icon:SetDesaturated(r.kind == "NEXT")
-    t:SetAlpha(waiting and 0.8 or 1)
+    t:SetAlpha(offline(m) and 0.55 or (waiting and 0.8 or 1))
     if r.kind == "READY" then
         t.glow:Show()
         if not t.pulse:IsPlaying() then t.pulse:Play() end
@@ -760,6 +783,7 @@ end
 
 --- Share / ask for one step of an open chain.
 local function shareAction(a, si)
+    if guildView() then return nil end
     local step = a.chain.steps[si]
     local id = step.id
     if QM.Log.active[id] then
@@ -1098,11 +1122,13 @@ local function nextSteps(list)
             end
         end
     end
-    -- people far away
-    local members = QM.Party:Members()
+    -- people far away (or, in the guild view, offline)
+    local members = roster()
     local far = QM.char.farDistance or 150
     for _, m in ipairs(members) do
-        if not m.isPlayer then
+        if offline(m) then
+            add("wait", ("%s is offline. Showing where they were %s"):format(colored(m), QM.Guild.AgeText(QM.Guild:Age(m))))
+        elseif not m.isPlayer and not m.guild then
             local d = QM.Party:Distance(m)
             if d and d > far then
                 add("far", ("%s is %d yards away"):format(colored(m), d))
@@ -1141,7 +1167,7 @@ local function bestZone(list)
             if not z then z = { name = name, chains = 0, all = 0, catch = 0 }; zones[name] = z; order[#order + 1] = z end
             z.chains = z.chains + 1
             -- counts as "everyone can do" only when every party member is in it
-            local everyone = #a.considered >= #QM.Party:Members()
+            local everyone = #a.considered >= #roster()
             if everyone and a.kind ~= "waiting" then z.all = z.all + 1 end
             if a.kind == "catchup" then
                 z.catch = z.catch + 1
@@ -1153,7 +1179,7 @@ local function bestZone(list)
             end
         end
     end
-    local members = QM.Party:Members()
+    local members = roster()
     for _, z in ipairs(order) do
         z.here = 0
         for _, m in ipairs(members) do
@@ -1170,7 +1196,7 @@ end
 
 local function drawSide(list)
     local zones = bestZone(list)
-    local members = QM.Party:Members()
+    local members = roster()
     local solo = #members < 2
     local best = zones[1]
     local card = side.card
@@ -1306,20 +1332,24 @@ local function drawHeader(list)
     if solo then
         hd.big:SetText(#list)
         hd.small:SetText(#list == 1 and "chain" or "chains")
-        hd.sub:SetText(#QM.Party:Members() < 2 and "You're solo. Invite someone to compare."
-            or "Waiting for your group's quest data")
+        if guildView() then
+            hd.sub:SetText(#roster() < 2 and "No guildmates have shared yet" or "Waiting for their quest data")
+        else
+            hd.sub:SetText(#roster() < 2 and "You're solo. Invite someone to compare."
+                or "Waiting for your group's quest data")
+        end
     else
         hd.big:SetText(("%d/%d"):format(inStep, total))
         hd.small:SetText("in step")
         if inStep == total then
-            hd.sub:SetText("Your party is in step on every chain")
+            hd.sub:SetText(guildView() and "You're in step on every chain" or "Your party is in step on every chain")
         else
             hd.sub:SetText(("In step on %d of %d chains"):format(inStep, total))
         end
     end
 
     -- party cards
-    local members = QM.Party:Members()
+    local members = roster()
     for _, c in ipairs(hd.cards) do c:Hide() end
     local avail = (frame:GetWidth() or W) - UI.Px(330) - UI.Px(190)
     local cardW = math.min(UI.Px(170), math.floor((avail - (#members - 1) * 8) / math.max(1, #members)))
@@ -1352,7 +1382,12 @@ local function drawHeader(list)
         c.name:SetTextColor(rgb[1], rgb[2], rgb[3])
         c.name:SetWidth(cardW - UI.Px(52))
         local zone = QM.Party:ZoneName(m) or "?"
-        c.meta:SetText(("Lv %d · %s"):format(QM.Party:Level(m), zone))
+        if offline(m) then
+            c.meta:SetText(("Lv %d · %s"):format(QM.Party:Level(m), QM.Guild.AgeText(QM.Guild:Age(m))))
+        else
+            c.meta:SetText(("Lv %d · %s"):format(QM.Party:Level(m), zone))
+        end
+        c:SetAlpha(offline(m) and 0.6 or 1)
         c.meta:SetWidth(cardW - UI.Px(52))
         local ringC = m.isPlayer and P.gold or (QM.Party:HasAddon(m) and P.edge or { 0.3, 0.3, 0.3 })
         c.ring:SetVertexColor(ringC[1], ringC[2], ringC[3])
@@ -1482,6 +1517,25 @@ local function createFrame()
     classic:SetScript("OnEnter", function(self) tip(self, "Tree view", "Opens the classic Fellowstep window, with each chain drawn as a tree.") end)
     classic:SetScript("OnLeave", hideTip)
 
+    -- Party / Guild switch (with Guild mode on in settings)
+    local function pickSource(src)
+        QM.char.trailSource = src
+        openKey = nil
+        Trail:Refresh()
+    end
+    frame.partyTab = flatButton(hd, "Party", true, UI.Px(56))
+    frame.partyTab:SetPoint("TOPLEFT", title, "TOPRIGHT", 14, 0)
+    frame.partyTab:SetHeight(UI.Px(20))
+    frame.partyTab:SetScript("OnClick", function() pickSource("party") end)
+    frame.guildTab = flatButton(hd, "Guild", false, UI.Px(56))
+    frame.guildTab:SetPoint("LEFT", frame.partyTab, "RIGHT", 2, 0)
+    frame.guildTab:SetHeight(UI.Px(20))
+    frame.guildTab:SetScript("OnClick", function() pickSource("guild") end)
+    frame.guildTab:SetScript("OnEnter", function(self)
+        tip(self, "Guild", "Guildmates with Fellowstep and Guild mode on, even when they're offline or not in your group. Offline players show where they were when they last played.")
+    end)
+    frame.guildTab:SetScript("OnLeave", hideTip)
+
     -- right side
     side = CreateFrame("Frame", nil, frame)
     side:SetPoint("TOPRIGHT", 0, -HEADER)
@@ -1554,6 +1608,10 @@ local function createFrame()
     fline:SetPoint("TOPRIGHT")
     frame.footLeft = text(foot, 11, P.faint)
     frame.footLeft:SetPoint("LEFT", UI.Px(16), 0)
+    frame.fellows = flatButton(foot, "Pick guildmates", false)
+    frame.fellows:SetPoint("LEFT", frame.footLeft, "RIGHT", 10, 0)
+    frame.fellows:SetHeight(UI.Px(19))
+    frame.fellows:SetScript("OnClick", function(self) Trail:FellowsMenu(self) end)
     frame.footRight = text(foot, 11, P.faint)
     frame.footRight:SetPoint("RIGHT", -UI.Px(30), 0)
     frame.footRight:SetText("Hover a player for their objectives · click a chain to open it")
@@ -1601,14 +1659,37 @@ end
 ---------------------------------------------------------------------------
 -- Drawing everything
 ---------------------------------------------------------------------------
+local function guildChains()
+    local ids = {}
+    for id in pairs(QM.Log.active) do ids[id] = true end
+    for _, m in ipairs(roster()) do
+        if m.guild and m.card then for id in pairs(m.card.quests) do ids[id] = true end end
+    end
+    local list, seen = {}, {}
+    for id in pairs(ids) do
+        local chain = QM.Chains:ForQuest(id)
+        if chain and not seen[chain.key] then seen[chain.key] = true; list[#list + 1] = chain end
+    end
+    return list
+end
+
 local function groupChains()
-    local all = QM.Chains:ForGroup()
+    local guild = guildView()
+    local all = guild and guildChains() or QM.Chains:ForGroup()
     if pinned then
         local present = false
         for _, c in ipairs(all) do if c.key == pinned.key then present = true end end
         if not present then table.insert(all, pinned) end
     end
-    for _, chain in ipairs(all) do QM.Chains:AskAbout(chain) end
+    for _, chain in ipairs(all) do
+        if guild then
+            for _, m in ipairs(roster()) do
+                if m.guild then QM.Guild:Ask(m, QM.Chains:AllIds(chain)) end
+            end
+        else
+            QM.Chains:AskAbout(chain)
+        end
+    end
     return all
 end
 
@@ -1711,18 +1792,55 @@ local function draw()
         if not QM.Chains:Source() then
             frame.empty:SetText("Quest chain data is missing. Install QuestieDB on WoW: Forever, or Grail on retail, then /reload.")
         else
-            frame.empty:SetText("No quest chains yet. When anyone in your group picks up a quest that's part of a chain, its trail shows up here.")
+            frame.empty:SetText(guildView() and "No quest chains yet. Guildmates show up here once they share their quests: they need Fellowstep with Guild mode turned on."
+                or "No quest chains yet. When anyone in your group picks up a quest that's part of a chain, its trail shows up here.")
         end
         frame.empty:Show()
     else
         frame.empty:Hide()
     end
-    if QM.Test and QM.Test:IsOn() then
+    frame.partyTab:SetPrimary(not guildView())
+    frame.guildTab:SetPrimary(guildView())
+    frame.partyTab:SetShown(QM.Guild:IsOn())
+    frame.guildTab:SetShown(QM.Guild:IsOn())
+    frame.fellows:SetShown(guildView())
+    if guildView() then
+        local on = 0
+        for _, m in ipairs(roster()) do if m.guild and m.online then on = on + 1 end end
+        frame.footLeft:SetText(("Guild: %d shown, %d online now"):format(#roster() - 1, on))
+    elseif QM.Test and QM.Test:IsOn() then
         frame.footLeft:SetText("|cfff2c14eTest mode:|r pretend players fill your group")
     else
-        local n = #QM.Party:Members()
+        local n = #roster()
         frame.footLeft:SetText(n < 2 and "Solo" or ("%d in your group"):format(n))
     end
+end
+
+--- Pick which guildmates the guild view shows (none picked: the 4 heard from most recently).
+function Trail:FellowsMenu(owner)
+    local known = QM.Guild:Known()
+    QM.char.guildFellows = QM.char.guildFellows or {}
+    local picked = QM.char.guildFellows
+    if #known == 0 then
+        QM:Print("no guildmates have shared their quests yet. They need Fellowstep with Guild mode on.")
+        return
+    end
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then
+        QM:Print("guildmates heard from: " .. #known .. ". Showing the 4 most recent.")
+        return
+    end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle("Show these guildmates")
+        for _, c in ipairs(known) do
+            local label = ("%s  (%s)"):format(QM.ShortName(c.name), QM.Guild.AgeText(math.max(0, ((GetServerTime and GetServerTime()) or time()) - (c.t or 0))))
+            root:CreateCheckbox(label, function() return picked[c.name] == true end, function()
+                picked[c.name] = (not picked[c.name]) or nil
+                Trail:Refresh()
+            end)
+        end
+        root:CreateDivider()
+        root:CreateButton("Show the 4 most recent", function() wipe(picked); Trail:Refresh() end)
+    end)
 end
 
 local pending = false
@@ -1787,6 +1905,7 @@ end
 
 QM:On("QM_PARTY_CHANGED", function() Trail:Refresh() end)
 QM:On("QM_CHAINS_READY", function() Trail:Refresh() end)
+QM:On("QM_GUILD_CHANGED", function() Trail:Refresh() end)
 QM:On("QM_SETTINGS_CHANGED", function()
     if frame and (QM:IsQuiet() or not QM.char.trailView) then frame:Hide() end
     Trail:Refresh()
