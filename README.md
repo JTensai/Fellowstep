@@ -25,7 +25,7 @@ By default the tree is condensed to the quests your party is on; notes at the to
 ## Trail view (preview)
 Turn it on in settings, or type `/fs trail`. Then `/fs` and the minimap button open the Trail view instead.
 - Every chain is a trail with a dot per quest. Each player's class icon stands on the quest they're on: blue ring means on it, gold and glowing means ready to turn in, grey means it's their next quest.
-- Chains are sorted into **Catch up first** (someone is behind and can catch up now), **In step** and **Waiting** (someone needs a level or an earlier quest). The ring at the top shows how many chains you're in step on.
+- Chains are grouped by zone, with the best zone to quest in together first. Each zone header sums it up ("2 to catch up · 3 in step"); click it to fold the zone. Inside a zone, chains someone can catch up on come first, then in step, then waiting (someone needs a level or an earlier quest). The ring at the top shows how many chains you're in step on.
 - The side panel names the best zone to quest in together and lists next steps: quests to share, who needs to pick something up, turn-ins, and anyone far away.
 - Click a chain to open it: its quests as cards, and Map, Share, Tell party, Quest text and Tree buttons for the one you pick. Hover a player for their objectives.
 

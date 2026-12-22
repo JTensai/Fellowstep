@@ -1,8 +1,8 @@
 -- Fellowstep: Trail view
 -- A second Fellowstep window, picked in settings ("Trail view"). Every quest chain the
 -- group is on is a trail: one dot per quest, and each player's class token stands on the
--- quest they're on, so who is ahead or behind reads at a glance. Chains are sorted into
--- "Catch up first", "In step" and "Waiting". The right side names the best zone to quest
+-- quest they're on, so who is ahead or behind reads at a glance. Chains are grouped by
+-- zone, best zone first, with the ones to catch up on at the top of each. The right side names the best zone to quest
 -- in together and lists the next things to do (share this, turn that in, someone is far).
 -- Click a chain to open it: its quests as cards, with map, share and quest text buttons.
 
@@ -316,14 +316,9 @@ local function analyze(chain)
     return a
 end
 
-local SECTIONS = {
-    { kind = "catchup",  title = "Catch up first", note = "someone is behind and can catch up now", color = P.gold },
-    { kind = "together", title = "In step",        note = "everyone is on the same quest",          color = P.green },
-    { kind = "waiting",  title = "Waiting",        note = "not everyone can take the next quest yet", color = P.muted },
-    { kind = "checking", title = "Checking",       note = "asking the group what they've finished", color = P.muted },
-    { kind = "solo",     title = "Your chains",    note = "invite someone to see how you line up",  color = P.gold },
-    { kind = "other",    title = "Other classes",  note = "class quests you can't take",            color = P.faint },
-}
+-- order of chains inside a zone: the ones to act on first
+local KIND_RANK = { catchup = 1, together = 2, waiting = 3, checking = 4, solo = 5 }
+local OTHER_CLASSES = "Other classes"
 
 local TONES = {
     gold  = { bg = P.gold,    ink = { 0.10, 0.075, 0.024 } },
@@ -647,8 +642,11 @@ end
 local function laneHeader(i, parent)
     local h = headers[i]
     if h then return h end
-    h = CreateFrame("Frame", nil, parent)
+    h = CreateFrame("Button", nil, parent)
     h:SetHeight(UI.Px(26))
+    fill(h, { 1, 1, 1 }, "HIGHLIGHT", 0, 0.04)
+    h.fold = text(h, 12, P.faint)
+    h.fold:SetPoint("RIGHT", h, "RIGHT", -6, 0)
     h.dot = disc(h, UI.Px(8), P.gold)
     h.dot:SetPoint("LEFT", 2, -1)
     h.title = text(h, 14, P.gold, TITLE_FONT)
@@ -658,7 +656,12 @@ local function laneHeader(i, parent)
     h.rule = line(h, P.line, 1)
     h.rule:SetHeight(1)
     h.rule:SetPoint("LEFT", h.note, "RIGHT", 10, 0)
-    h.rule:SetPoint("RIGHT", h, "RIGHT", -8, 0)
+    h.rule:SetPoint("RIGHT", h.fold, "LEFT", -8, 0)
+    h:SetScript("OnClick", function(self)
+        QM.char.trailFolded = QM.char.trailFolded or {}
+        QM.char.trailFolded[self.zone] = not QM.char.trailFolded[self.zone] or nil
+        Trail:Refresh()
+    end)
     headers[i] = h
     return h
 end
@@ -1613,22 +1616,7 @@ local function draw()
     if not frame or not frame:IsShown() then return end
     local chains = groupChains()
     wipe(analyses)
-    local bySection = {}
-    for _, chain in ipairs(chains) do
-        local a = analyze(chain)
-        analyses[#analyses + 1] = a
-        local kind = a.otherClass and "other" or a.kind
-        bySection[kind] = bySection[kind] or {}
-        table.insert(bySection[kind], a)
-    end
-    for kind, list in pairs(bySection) do
-        table.sort(list, function(x, y)
-            if kind == "catchup" and x.gap ~= y.gap then return x.gap > y.gap end
-            if (x.chain.zoneName or "") ~= (y.chain.zoneName or "") then return (x.chain.zoneName or "") < (y.chain.zoneName or "") end
-            return (x.chain.title or "") < (y.chain.title or "")
-        end)
-    end
-
+    for _, chain in ipairs(chains) do analyses[#analyses + 1] = analyze(chain) end
     drawHeader(analyses)
     drawSide(analyses)
 
@@ -1639,36 +1627,77 @@ local function draw()
     for _, h in ipairs(headers) do h:Hide() end
     local y, li, hi = 0, 0, 0
     local openFound = false
-    for _, sec in ipairs(SECTIONS) do
-        local list = bySection[sec.kind]
-        if list and #list > 0 then
+    -- one group per zone, the best zone to quest in together first; other classes last
+    local groups, byZone = {}, {}
+    local function groupFor(name)
+        local g = byZone[name]
+        if not g then g = { zone = name, list = {} }; byZone[name] = g; groups[#groups + 1] = g end
+        return g
+    end
+    local zoneOrder = bestZone(analyses)
+    for _, z in ipairs(zoneOrder) do groupFor(z.name) end
+    for _, a in ipairs(analyses) do
+        local g = a.otherClass and groupFor(OTHER_CLASSES) or groupFor(a.chain.zoneName or "Somewhere")
+        table.insert(g.list, a)
+    end
+    local best = zoneOrder[1] and zoneOrder[1].name
+    local folded = QM.char.trailFolded or {}
+    for _, g in ipairs(groups) do
+        local list = g.list
+        if #list > 0 then
+            table.sort(list, function(x, y)
+                local rx, ry = KIND_RANK[x.kind] or 9, KIND_RANK[y.kind] or 9
+                if rx ~= ry then return rx < ry end
+                if x.kind == "catchup" and x.gap ~= y.gap then return x.gap > y.gap end
+                return (x.chain.title or "") < (y.chain.title or "")
+            end)
+            -- what's going on in this zone, in a few words
+            local count = {}
+            for _, a in ipairs(list) do count[a.kind] = (count[a.kind] or 0) + 1 end
+            local words = {}
+            if g.zone == best and #groups > 1 and g.zone ~= OTHER_CLASSES then words[#words + 1] = "best spot" end
+            if count.catchup then words[#words + 1] = count.catchup .. " to catch up" end
+            if count.together then words[#words + 1] = count.together .. " in step" end
+            if count.waiting then words[#words + 1] = count.waiting .. " waiting" end
+            if count.checking then words[#words + 1] = count.checking .. " checking" end
+            if count.solo then words[#words + 1] = count.solo .. (count.solo == 1 and " chain" or " chains") end
+            local color = P.muted
+            if g.zone == OTHER_CLASSES then color = P.faint
+            elseif count.catchup then color = P.gold
+            elseif count.together and not count.waiting and not count.checking then color = P.green
+            elseif count.solo then color = P.gold end
             hi = hi + 1
             local h = laneHeader(hi, content)
+            h.zone = g.zone
             h:ClearAllPoints()
             h:SetPoint("TOPLEFT", 0, -y)
             h:SetWidth(width)
-            h.title:SetText(sec.title)
-            setColor(h.title, sec.color)
-            h.dot:SetVertexColor(sec.color[1], sec.color[2], sec.color[3])
-            h.note:SetText(sec.note)
+            h.title:SetText(g.zone)
+            setColor(h.title, g.zone == OTHER_CLASSES and P.faint or P.ink)
+            h.dot:SetVertexColor(color[1], color[2], color[3])
+            h.note:SetText(table.concat(words, " · "))
+            local isFolded = folded[g.zone]
+            h.fold:SetText(isFolded and ("+ " .. #list) or "-")
             h:Show()
             y = y + UI.Px(28)
-            for _, a in ipairs(list) do
-                li = li + 1
-                local lane = lanes[li]
-                if not lane then lane = createLane(content); lanes[li] = lane end
-                -- a lane showing a different chain than last time: don't glide tokens across
-                if lane.key ~= a.chain.key then
-                    for _, t in ipairs(lane.tokens) do t.x = nil; moving[t] = nil end
-                    lane.open:Hide()
-                    lane.key = a.chain.key
+            if not isFolded then
+                for _, a in ipairs(list) do
+                    li = li + 1
+                    local lane = lanes[li]
+                    if not lane then lane = createLane(content); lanes[li] = lane end
+                    -- a lane showing a different chain than last time: don't glide tokens across
+                    if lane.key ~= a.chain.key then
+                        for _, t in ipairs(lane.tokens) do t.x = nil; moving[t] = nil end
+                        lane.open:Hide()
+                        lane.key = a.chain.key
+                    end
+                    if a.chain.key == openKey then openFound = true end
+                    lane:ClearAllPoints()
+                    lane:SetPoint("TOPLEFT", 0, -y)
+                    lane:Show()
+                    local lh = drawLane(lane, a, width)
+                    y = y + lh + UI.Px(2)
                 end
-                if a.chain.key == openKey then openFound = true end
-                lane:ClearAllPoints()
-                lane:SetPoint("TOPLEFT", 0, -y)
-                lane:Show()
-                local lh = drawLane(lane, a, width)
-                y = y + lh + UI.Px(2)
             end
             y = y + UI.Px(6)
         end
@@ -1736,6 +1765,7 @@ function Trail:ShowChainFor(questID)
     if not frame then createFrame() end
     pinned = chain
     openKey = chain.key
+    if QM.char.trailFolded then QM.char.trailFolded[chain.zoneName or "Somewhere"] = nil end
     for si, step in ipairs(chain.steps) do
         if step.id == questID then picked[chain.key] = si end
     end
