@@ -769,6 +769,19 @@ local function createFrame()
     buttonTip(frame.settings, "Settings",
         "Stick Together alerts, test mode, the minimap button and more.")
 
+    -- switch to the new Trail view (and remember it, so /fs opens that next time)
+    frame.trail = UI.Button(frame, "Trail View", 100, 22)
+    frame.trail:SetPoint("LEFT", frame.status, "RIGHT", 6, 0)
+    frame.trail:SetScript("OnClick", function()
+        if not QM.Trail then return end
+        QM.char.trailView = true
+        frame:Hide()
+        QM.Trail:Open()
+        QM:Fire("QM_SETTINGS_CHANGED")
+    end)
+    buttonTip(frame.trail, "Trail View",
+        "Switches to the new at-a-glance window: every chain as a trail with your party standing on it. It opens from /fs and the minimap button from then on.")
+
     frame.testToggle = UI.Button(frame, "Toggle Test Mode", 140, 22)
     frame.testToggle:SetPoint("RIGHT", frame.settings, "LEFT", -6, 0)
     frame.testToggle:SetScript("OnClick", function()
@@ -1953,6 +1966,13 @@ function Matrix:Toggle()
         frame:Show()
         self:Refresh(true)
     end
+end
+
+--- Show the window (no toggle), e.g. from the Trail view's Tree view button.
+function Matrix:Open()
+    if QM:IsQuiet() then return end
+    if not frame then createFrame() end
+    if not frame:IsShown() then frame:Show(); self:Refresh(true) end
 end
 
 --- Open the window on the chain a quest belongs to (from the objective tracker).

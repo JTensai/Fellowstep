@@ -1513,8 +1513,13 @@ local function createFrame()
     gear:SetScript("OnClick", function() QM:Fire("QM_OPEN_SETTINGS") end)
     local classic = flatButton(hd, "Tree view", false)
     classic:SetPoint("RIGHT", gear, "LEFT", -6, 0)
-    classic:SetScript("OnClick", function() QM.Matrix:Toggle() end)
-    classic:SetScript("OnEnter", function(self) tip(self, "Tree view", "Opens the classic Fellowstep window, with each chain drawn as a tree.") end)
+    classic:SetScript("OnClick", function()
+        QM.char.trailView = false
+        frame:Hide()
+        QM.Matrix:Open()
+        QM:Fire("QM_SETTINGS_CHANGED")
+    end)
+    classic:SetScript("OnEnter", function(self) tip(self, "Tree view", "Switches back to the classic Fellowstep window, with each chain drawn as a tree. Its Trail View button brings you back here.") end)
     classic:SetScript("OnLeave", hideTip)
 
     -- Party / Guild switch (with Guild mode on in settings)
@@ -1851,6 +1856,11 @@ function Trail:Refresh()
         pending = false
         draw()
     end)
+end
+
+--- Show the window (no toggle), e.g. from the tree window's Trail View button.
+function Trail:Open()
+    if not frame or not frame:IsShown() then Trail:Toggle() end
 end
 
 function Trail:Toggle()
