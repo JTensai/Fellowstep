@@ -769,6 +769,19 @@ local function createFrame()
     buttonTip(frame.settings, "Settings",
         "Stick Together alerts, test mode, the minimap button and more.")
 
+    -- switch to the new Trail view (and remember it, so /fs opens that next time)
+    frame.trail = UI.Button(frame, "Trail View", 100, 22)
+    frame.trail:SetPoint("LEFT", frame.status, "RIGHT", 6, 0)
+    frame.trail:SetScript("OnClick", function()
+        if not QM.Trail then return end
+        QM.char.trailView = true
+        frame:Hide()
+        QM.Trail:Open()
+        QM:Fire("QM_SETTINGS_CHANGED")
+    end)
+    buttonTip(frame.trail, "Trail View",
+        "Switches to the new at-a-glance window: every chain as a trail with your party standing on it. It opens from /fs and the minimap button from then on.")
+
     frame.testToggle = UI.Button(frame, "Toggle Test Mode", 140, 22)
     frame.testToggle:SetPoint("RIGHT", frame.settings, "LEFT", -6, 0)
     frame.testToggle:SetScript("OnClick", function()
@@ -1955,6 +1968,13 @@ function Matrix:Toggle()
     end
 end
 
+--- Show the window (no toggle), e.g. from the Trail view's Tree view button.
+function Matrix:Open()
+    if QM:IsQuiet() then return end
+    if not frame then createFrame() end
+    if not frame:IsShown() then frame:Show(); self:Refresh(true) end
+end
+
 --- Open the window on the chain a quest belongs to (from the objective tracker).
 function Matrix:ShowChainFor(questID)
     if QM:IsQuiet() then return end
@@ -1975,8 +1995,14 @@ function Matrix:ShowChainFor(questID)
     self:Refresh(true)
 end
 
-QM:On("QM_TOGGLE_MATRIX", function() Matrix:Toggle() end)
-QM:On("QM_SHOW_CHAIN", function(_, questID) Matrix:ShowChainFor(questID) end)
+-- with Trail view on in settings, /fs and the tracker open that window instead
+local function trailOn() return QM.char and QM.char.trailView and QM.Trail end
+QM:On("QM_TOGGLE_MATRIX", function()
+    if trailOn() then QM.Trail:Toggle() else Matrix:Toggle() end
+end)
+QM:On("QM_SHOW_CHAIN", function(_, questID)
+    if trailOn() then QM.Trail:ShowChainFor(questID) else Matrix:ShowChainFor(questID) end
+end)
 QM:On("QM_PARTY_CHANGED", function() Matrix:Refresh() end)
 QM:On("QM_CHAINS_READY", function() Matrix:Refresh(true) end)
 QM:On("QM_SETTINGS_CHANGED", function()

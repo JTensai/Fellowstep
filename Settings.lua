@@ -74,10 +74,18 @@ local function buildPage(parent)
         function() return not QM.char.minimapHidden end,
         function(v) QM.char.minimapHidden = not v; QM:Fire("QM_MINIMAP_CHANGED") end,
         "Left-click opens Fellowstep, right-click opens these settings, drag to move it."), h3, -4, -8)
+    local trail = place(UI.Check(f, "Trail view: open the new at-a-glance window (preview)",
+        function() return QM.char.trailView end,
+        function(v) QM.char.trailView = v; changed() end,
+        "Every chain is a trail with a dot per quest, and each player stands on the quest they're on. Shows which chains to catch up on, the best zone to quest in together, and what to do next. The tree window is still one click away."), mini, 0, -4)
+    local guild = place(UI.Check(f, "Guild mode: share quests with guildmates and see theirs, even offline",
+        function() return QM.char.guildMode end,
+        function(v) QM.char.guildMode = v; if v then QM.char.trailView = true end; changed() end,
+        "Sends your quest progress to guildmates who have Fellowstep with Guild mode on, and keeps what they last sent, so the Trail view's Guild tab shows where they are even when they're offline or not in your group."), trail, 0, -4)
     local quiet = place(UI.Check(f, "Companion mode on this character (no windows, the group still sees its quests)",
         function() return QM.char.quiet end,
         function(v) QM.char.quiet = v; changed(); QM:Fire("QM_MINIMAP_CHANGED") end,
-        "For a kid's character: the group still sees their quests, but nothing pops up for them."), mini, 0, -4)
+        "For a kid's character: the group still sees their quests, but nothing pops up for them."), guild, 0, -4)
     local spoilers
     local condense = place(UI.Check(f, "Condense quest chains to the quests your party is on",
         function() return QM.char.condense ~= false end,
