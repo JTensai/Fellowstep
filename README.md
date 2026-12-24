@@ -29,12 +29,12 @@ Turn it on in settings, or type `/fs trail`. Then `/fs` and the minimap button o
 - The side panel names the best zone to quest in together and lists next steps: quests to share, who needs to pick something up, turn-ins, and anyone far away.
 - Click a chain to open it: its quests as cards, and Map, Share, Tell party, Quest text and Tree buttons for the one you pick. Hover a player for their objectives.
 
-## Guild mode (preview)
-Turn it on in settings or with `/fs guild`, on every player's PC. Then the Trail view gets a **Party / Guild** switch.
-- Your quest progress goes to guildmates over a hidden guild addon channel, so you don't need to be grouped.
-- Each copy saves what it last heard from every guildmate. When someone is offline, the Guild tab still shows their trail position, faded, with "as of 2 days ago".
-- Copies pass saved progress along: if Naomi played while you were offline but someone else in the guild was on, you get her progress from them when you log in.
-- The Guild tab shows the 4 guildmates heard from most recently. **Pick guildmates** at the bottom chooses exactly who to show.
+## Guild sharing
+On by default for everyone in a guild, whether or not they use the Trail view. Turn it off in settings or with `/fs guild`.
+- Your quest progress goes to guildmates with Fellowstep over a hidden guild addon channel, so you don't need to be grouped.
+- Each copy saves what it last heard from every guildmate. When someone is offline, the Trail view's **Guild** tab still shows their trail position, faded, with "as of 2 days ago".
+- Copies pass saved progress along: if a friend played while you were offline but another guildmate was on, you get their progress when you log in.
+- The **Guildmates** button next to the Guild tab picks who to compare with. With nobody picked it shows the 4 who shared most recently.
 
 ## Settings
 Click **Settings** at the bottom of the Fellowstep window, right-click the minimap button, type `/fs settings`, or go to Esc > Options > AddOns > Fellowstep.

@@ -30,7 +30,8 @@ local function now() return (GetServerTime and GetServerTime()) or time() end
 local function b36(n) n = math.floor(n or 0); local s = ""; repeat local d = n % 36; s = ("0123456789abcdefghijklmnopqrstuvwxyz"):sub(d + 1, d + 1) .. s; n = math.floor(n / 36) until n == 0; return s end
 
 function Guild:IsOn()
-    return QM.char and QM.char.guildMode and IsInGuild and IsInGuild() or false
+    -- on for everyone in a guild unless they turn sharing off; showing it is a separate choice
+    return QM.char and QM.char.guildShare ~= false and IsInGuild and IsInGuild() or false
 end
 
 ---------------------------------------------------------------------------

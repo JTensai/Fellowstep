@@ -171,7 +171,7 @@ local PROFILE_DEFAULTS = {
     listCollapsed = false,  -- chain list on the left hidden
     trailView = false,      -- /fs opens the Trail view instead of the tree window
     trailSource = "party",  -- Trail view shows your party or your guild
-    guildMode = false,      -- share quests with guildmates and keep what they last shared
+    guildShare = true,      -- share quests with guildmates and keep what they last shared
 }
 
 local DEFAULT_PROFILE = "Default"
@@ -399,10 +399,9 @@ SlashCmdList.FELLOWSTEP = function(msg)
         QM:Print(QM.char.trailView and "Trail view on: /fs opens the new window" or "Trail view off: /fs opens the tree window")
         QM:Fire("QM_SETTINGS_CHANGED")
     elseif cmd == "guild" then
-        QM.char.guildMode = not QM.char.guildMode
-        if QM.char.guildMode then QM.char.trailView = true; QM.char.trailSource = "guild" end
-        QM:Print(QM.char.guildMode and "Guild mode on: your quests go to guildmates with Fellowstep, and the Trail view has a Guild tab"
-            or "Guild mode off")
+        QM.char.guildShare = QM.char.guildShare == false
+        QM:Print(QM.char.guildShare and "sharing with your guild: guildmates with Fellowstep see your quests, and the Trail view has a Guild tab"
+            or "not sharing with your guild: guildmates won't see your quests and the Guild tab is hidden")
         QM:Fire("QM_SETTINGS_CHANGED")
     elseif cmd == "settings" or cmd == "options" or cmd == "config" then
         QM:Fire("QM_OPEN_SETTINGS")

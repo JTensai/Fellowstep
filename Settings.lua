@@ -78,10 +78,10 @@ local function buildPage(parent)
         function() return QM.char.trailView end,
         function(v) QM.char.trailView = v; changed() end,
         "Every chain is a trail with a dot per quest, and each player stands on the quest they're on. Shows which chains to catch up on, the best zone to quest in together, and what to do next. The tree window is still one click away."), mini, 0, -4)
-    local guild = place(UI.Check(f, "Guild mode: share quests with guildmates and see theirs, even offline",
-        function() return QM.char.guildMode end,
-        function(v) QM.char.guildMode = v; if v then QM.char.trailView = true end; changed() end,
-        "Sends your quest progress to guildmates who have Fellowstep with Guild mode on, and keeps what they last sent, so the Trail view's Guild tab shows where they are even when they're offline or not in your group."), trail, 0, -4)
+    local guild = place(UI.Check(f, "Share quests with my guild (see guildmates on the Trail view's Guild tab)",
+        function() return QM.char.guildShare ~= false end,
+        function(v) QM.char.guildShare = v; changed() end,
+        "On by default. Sends your quest progress to guildmates who have Fellowstep and keeps what they last sent, so the Trail view's Guild tab shows where they are even when they're offline or not in your group. Pick who to compare with from the Guildmates button on that tab."), trail, 0, -4)
     local quiet = place(UI.Check(f, "Companion mode on this character (no windows, the group still sees its quests)",
         function() return QM.char.quiet end,
         function(v) QM.char.quiet = v; changed(); QM:Fire("QM_MINIMAP_CHANGED") end,

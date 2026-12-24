@@ -1537,9 +1537,18 @@ local function createFrame()
     frame.guildTab:SetHeight(UI.Px(20))
     frame.guildTab:SetScript("OnClick", function() pickSource("guild") end)
     frame.guildTab:SetScript("OnEnter", function(self)
-        tip(self, "Guild", "Guildmates with Fellowstep and Guild mode on, even when they're offline or not in your group. Offline players show where they were when they last played.")
+        tip(self, "Guild", "Guildmates with Fellowstep, even when they're offline or not in your group. Offline players show where they were when they last played.")
     end)
     frame.guildTab:SetScript("OnLeave", hideTip)
+    -- who the Guild tab compares you with
+    frame.fellows = flatButton(hd, "Guildmates", false, UI.Px(150))
+    frame.fellows:SetPoint("LEFT", frame.guildTab, "RIGHT", 8, 0)
+    frame.fellows:SetHeight(UI.Px(20))
+    frame.fellows:SetScript("OnClick", function(self) Trail:FellowsMenu(self) end)
+    frame.fellows:SetScript("OnEnter", function(self)
+        tip(self, "Choose guildmates", "Pick which guildmates show on the chart next to you. With nobody picked it shows the 4 who shared most recently.")
+    end)
+    frame.fellows:SetScript("OnLeave", hideTip)
 
     -- right side
     side = CreateFrame("Frame", nil, frame)
@@ -1613,10 +1622,6 @@ local function createFrame()
     fline:SetPoint("TOPRIGHT")
     frame.footLeft = text(foot, 11, P.faint)
     frame.footLeft:SetPoint("LEFT", UI.Px(16), 0)
-    frame.fellows = flatButton(foot, "Pick guildmates", false)
-    frame.fellows:SetPoint("LEFT", frame.footLeft, "RIGHT", 10, 0)
-    frame.fellows:SetHeight(UI.Px(19))
-    frame.fellows:SetScript("OnClick", function(self) Trail:FellowsMenu(self) end)
     frame.footRight = text(foot, 11, P.faint)
     frame.footRight:SetPoint("RIGHT", -UI.Px(30), 0)
     frame.footRight:SetText("Hover a player for their objectives · click a chain to open it")
@@ -1797,7 +1802,7 @@ local function draw()
         if not QM.Chains:Source() then
             frame.empty:SetText("Quest chain data is missing. Install QuestieDB on WoW: Forever, or Grail on retail, then /reload.")
         else
-            frame.empty:SetText(guildView() and "No quest chains yet. Guildmates show up here once they share their quests: they need Fellowstep with Guild mode turned on."
+            frame.empty:SetText(guildView() and "No quest chains yet. Guildmates show up here once they share their quests: they need this version of Fellowstep."
                 or "No quest chains yet. When anyone in your group picks up a quest that's part of a chain, its trail shows up here.")
         end
         frame.empty:Show()
@@ -1809,6 +1814,11 @@ local function draw()
     frame.partyTab:SetShown(QM.Guild:IsOn())
     frame.guildTab:SetShown(QM.Guild:IsOn())
     frame.fellows:SetShown(guildView())
+    if guildView() then
+        local n = 0
+        for _ in pairs(QM.char.guildFellows or {}) do n = n + 1 end
+        frame.fellows:SetLabel(n > 0 and ("Guildmates: %d picked"):format(n) or "Guildmates: 4 most recent")
+    end
     if guildView() then
         local on = 0
         for _, m in ipairs(roster()) do if m.guild and m.online then on = on + 1 end end
@@ -1827,7 +1837,7 @@ function Trail:FellowsMenu(owner)
     QM.char.guildFellows = QM.char.guildFellows or {}
     local picked = QM.char.guildFellows
     if #known == 0 then
-        QM:Print("no guildmates have shared their quests yet. They need Fellowstep with Guild mode on.")
+        QM:Print("no guildmates have shared their quests yet. They need this version of Fellowstep.")
         return
     end
     if not (MenuUtil and MenuUtil.CreateContextMenu) then
@@ -1835,16 +1845,18 @@ function Trail:FellowsMenu(owner)
         return
     end
     MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle("Show these guildmates")
+        root:CreateTitle("Compare me with")
         for _, c in ipairs(known) do
-            local label = ("%s  (%s)"):format(QM.ShortName(c.name), QM.Guild.AgeText(math.max(0, ((GetServerTime and GetServerTime()) or time()) - (c.t or 0))))
+            local when = QM.Guild:IsOnline(c.name) and "online"
+                or QM.Guild.AgeText(math.max(0, ((GetServerTime and GetServerTime()) or time()) - (c.t or 0)))
+            local label = ("%s  Lv %s  (%s)"):format(QM.ShortName(c.name), c.level or "?", when)
             root:CreateCheckbox(label, function() return picked[c.name] == true end, function()
                 picked[c.name] = (not picked[c.name]) or nil
                 Trail:Refresh()
             end)
         end
         root:CreateDivider()
-        root:CreateButton("Show the 4 most recent", function() wipe(picked); Trail:Refresh() end)
+        root:CreateButton("Clear: show the 4 most recent", function() wipe(picked); Trail:Refresh() end)
     end)
 end
 

@@ -1,5 +1,9 @@
 # Fellowstep
 
+## 0.7.1
+- Guild sharing is now on for everyone in a guild, even if they never open the Trail view, so guildmates can compare with you without you doing anything. Turn it off in settings or with `/fs guild`.
+- New **Guildmates** button next to the Guild tab: pick exactly who shows on the chart next to you (with their level and when they last played).
+
 ## 0.7.0
 - Hover a party member's icon on a quest in the chain to see that quest's objectives and their progress on each one ("Kobold Vermin slain 3/8"). For a quest they haven't picked up yet it shows what it asks for.
 - The quest chain list is about half as tall per chain: the name sits on one line (hover for the full name) and the level and sync note sit beside the progress bars.
