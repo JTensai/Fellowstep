@@ -1351,8 +1351,25 @@ local function drawHeader(list)
     -- party cards
     local members = roster()
     for _, c in ipairs(hd.cards) do c:Hide() end
-    local avail = (frame:GetWidth() or W) - UI.Px(330) - UI.Px(190)
-    local cardW = math.min(UI.Px(170), math.floor((avail - (#members - 1) * 8) / math.max(1, #members)))
+    local guildOn = QM.Guild:IsOn()
+    hd.sub:SetShown(not guildOn)
+    local blockW = hd.title:GetStringWidth() or UI.Px(140)
+    if guildOn then
+        local row = frame.partyTab:GetWidth() + 2 + frame.guildTab:GetWidth()
+        if guildView() then row = row + 8 + frame.fellows:GetWidth() end
+        blockW = math.max(blockW, row)
+    else
+        blockW = math.max(blockW, math.min(hd.sub:GetStringWidth() or 0, UI.Px(240)))
+    end
+    local left = UI.Px(16) + hd.ringBox:GetWidth() + 12 + blockW + UI.Px(20)
+    local right = UI.Px(14) + hd.close:GetWidth() + hd.gear:GetWidth() + hd.classic:GetWidth() + 12 + UI.Px(16)
+    hd.cardsBox:ClearAllPoints()
+    hd.cardsBox:SetPoint("LEFT", hd, "LEFT", left, 0)
+    local avail = (frame:GetWidth() or W) - left - right
+    local gap = 6
+    local cardW = math.min(UI.Px(170), math.floor((avail - (#members - 1) * gap) / math.max(1, #members)))
+    local iconOnly = cardW < UI.Px(96) -- too narrow for names: just the class icons (hover for details)
+    if iconOnly then cardW = UI.Px(46) end
     local x = 0
     for i, m in ipairs(members) do
         local c = hd.cards[i]
@@ -1376,7 +1393,9 @@ local function drawHeader(list)
         c:SetWidth(cardW)
         c:ClearAllPoints()
         c:SetPoint("LEFT", hd.cardsBox, "LEFT", x, 0)
-        x = x + cardW + 8
+        x = x + cardW + gap
+        c.name:SetShown(not iconOnly)
+        c.meta:SetShown(not iconOnly)
         local rgb = classRGB(m)
         c.name:SetText(short(m))
         c.name:SetTextColor(rgb[1], rgb[2], rgb[3])
@@ -1404,6 +1423,7 @@ local function drawHeader(list)
             GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
             GameTooltip:SetText(short(m) .. (m.isPlayer and " (you)" or ""), rgb[1], rgb[2], rgb[3])
             GameTooltip:AddLine(("Level %d · %s"):format(QM.Party:Level(m), zone), 0.8, 0.8, 0.8)
+            if offline(m) then GameTooltip:AddLine("Offline · as of " .. QM.Guild.AgeText(QM.Guild:Age(m)), 0.6, 0.6, 0.6) end
             if m.fake then GameTooltip:AddLine("Pretend player (test mode)", 0.6, 0.6, 0.6) end
             if not m.isPlayer and not QM.Party:HasAddon(m) then
                 GameTooltip:AddLine("Doesn't have Fellowstep", 1, 0.5, 0.4)
@@ -1414,7 +1434,7 @@ local function drawHeader(list)
         end)
         c:Show()
     end
-    hd.cardsBox:SetWidth(math.max(10, x - 8))
+    hd.cardsBox:SetWidth(math.max(10, x - gap))
 end
 
 ---------------------------------------------------------------------------
@@ -1496,9 +1516,15 @@ local function createFrame()
     local title = text(hd, 22, { 0.965, 0.906, 0.749 }, TITLE_FONT)
     title:SetPoint("TOPLEFT", ringBox, "TOPRIGHT", 12, -UI.Px(8))
     title:SetText("Fellowstep")
+    hd.title = title
+    hd.ringBox = ringBox
     hd.sub = text(hd, 12, P.muted)
     hd.sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
     hd.sub:SetWidth(UI.Px(240))
+    -- the ring repeats the sub line on hover (the sub line makes room for the Party / Guild row)
+    ringBox:EnableMouse(true)
+    ringBox:SetScript("OnEnter", function(self) tip(self, "In step", hd.sub:GetText(), "ANCHOR_BOTTOMRIGHT") end)
+    ringBox:SetScript("OnLeave", hideTip)
 
     hd.cardsBox = CreateFrame("Frame", nil, hd)
     hd.cardsBox:SetHeight(UI.Px(44))
@@ -1529,7 +1555,7 @@ local function createFrame()
         Trail:Refresh()
     end
     frame.partyTab = flatButton(hd, "Party", true, UI.Px(56))
-    frame.partyTab:SetPoint("TOPLEFT", title, "TOPRIGHT", 14, 0)
+    frame.partyTab:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -5)
     frame.partyTab:SetHeight(UI.Px(20))
     frame.partyTab:SetScript("OnClick", function() pickSource("party") end)
     frame.guildTab = flatButton(hd, "Guild", false, UI.Px(56))
@@ -1541,13 +1567,14 @@ local function createFrame()
     end)
     frame.guildTab:SetScript("OnLeave", hideTip)
     -- who the Guild tab compares you with
-    frame.fellows = flatButton(hd, "Guildmates", false, UI.Px(150))
+    frame.fellows = flatButton(hd, "Guildmates", false, UI.Px(120))
     frame.fellows:SetPoint("LEFT", frame.guildTab, "RIGHT", 8, 0)
     frame.fellows:SetHeight(UI.Px(20))
     frame.fellows:SetScript("OnClick", function(self) Trail:FellowsMenu(self) end)
     frame.fellows:SetScript("OnEnter", function(self)
-        tip(self, "Choose guildmates", "Pick which guildmates show on the chart next to you. With nobody picked it shows the 4 who shared most recently.")
+        tip(self, "Choose guildmates", "Pick up to 4 guildmates to show next to you. With nobody picked it shows the 4 who shared most recently.")
     end)
+    hd.classic, hd.gear, hd.close = classic, gear, close
     frame.fellows:SetScript("OnLeave", hideTip)
 
     -- right side
@@ -1622,6 +1649,17 @@ local function createFrame()
     fline:SetPoint("TOPRIGHT")
     frame.footLeft = text(foot, 11, P.faint)
     frame.footLeft:SetPoint("LEFT", UI.Px(16), 0)
+    frame.levelOnly = flatButton(foot, "My level only", false)
+    frame.levelOnly:SetPoint("LEFT", frame.footLeft, "RIGHT", UI.Px(12), 0)
+    frame.levelOnly:SetHeight(UI.Px(19))
+    frame.levelOnly:SetScript("OnClick", function()
+        QM.char.trailLevelOnly = not QM.char.trailLevelOnly
+        Trail:Refresh()
+    end)
+    frame.levelOnly:SetScript("OnEnter", function(self)
+        tip(self, "My level only", "Only show chains where the quest you're on (or next) suits your level: you can pick it up within 2 levels and it isn't 7 or more levels below you. Finished chains are hidden too.", "ANCHOR_TOP")
+    end)
+    frame.levelOnly:SetScript("OnLeave", hideTip)
     frame.footRight = text(foot, 11, P.faint)
     frame.footRight:SetPoint("RIGHT", -UI.Px(30), 0)
     frame.footRight:SetText("Hover a player for their objectives · click a chain to open it")
@@ -1703,11 +1741,34 @@ local function groupChains()
     return all
 end
 
+-- "My level only": the quest you're on (or next) in this chain suits your level now:
+-- you can pick it up within 2 levels, and it isn't 7+ levels below you. Finished chains drop out.
+local function fitsMyLevel(a)
+    local r = a.rows[1]
+    if not r or r.kind == "DONE" then return false end
+    local step = a.chain.steps[r.spot]
+    if not step then return true end
+    local lvl = QM.Party:Level(r.member) or 0
+    if (step.requiredLevel or 0) > lvl + 2 then return false end
+    local ql = step.questLevel
+    if ql and ql > 0 and ql < lvl - 6 then return false end
+    return true
+end
+
+local hiddenByLevel = 0
 local function draw()
     if not frame or not frame:IsShown() then return end
     local chains = groupChains()
     wipe(analyses)
-    for _, chain in ipairs(chains) do analyses[#analyses + 1] = analyze(chain) end
+    hiddenByLevel = 0
+    for _, chain in ipairs(chains) do
+        local a = analyze(chain)
+        if QM.char.trailLevelOnly and not fitsMyLevel(a) then
+            hiddenByLevel = hiddenByLevel + 1
+        else
+            analyses[#analyses + 1] = a
+        end
+    end
     drawHeader(analyses)
     drawSide(analyses)
 
@@ -1802,7 +1863,7 @@ local function draw()
         if not QM.Chains:Source() then
             frame.empty:SetText("Quest chain data is missing. Install QuestieDB on WoW: Forever, or Grail on retail, then /reload.")
         else
-            frame.empty:SetText(guildView() and "No quest chains yet. Guildmates show up here once they share their quests: they need this version of Fellowstep."
+            frame.empty:SetText(hiddenByLevel > 0 and "Every chain is hidden by My level only (bottom left). Click it to show them all." or guildView() and "No quest chains yet. Guildmates show up here once they share their quests: they need this version of Fellowstep."
                 or "No quest chains yet. When anyone in your group picks up a quest that's part of a chain, its trail shows up here.")
         end
         frame.empty:Show()
@@ -1814,10 +1875,13 @@ local function draw()
     frame.partyTab:SetShown(QM.Guild:IsOn())
     frame.guildTab:SetShown(QM.Guild:IsOn())
     frame.fellows:SetShown(guildView())
+    frame.levelOnly:SetPrimary(QM.char.trailLevelOnly)
+    frame.levelOnly:SetLabel(QM.char.trailLevelOnly and hiddenByLevel > 0
+        and ("My level only  (%d hidden)"):format(hiddenByLevel) or "My level only")
     if guildView() then
         local n = 0
         for _ in pairs(QM.char.guildFellows or {}) do n = n + 1 end
-        frame.fellows:SetLabel(n > 0 and ("Guildmates: %d picked"):format(n) or "Guildmates: 4 most recent")
+        frame.fellows:SetLabel(n > 0 and ("Guildmates  %d/4"):format(math.min(n, 4)) or "Guildmates  (recent)")
     end
     if guildView() then
         local on = 0
@@ -1831,33 +1895,173 @@ local function draw()
     end
 end
 
---- Pick which guildmates the guild view shows (none picked: the 4 heard from most recently).
-function Trail:FellowsMenu(owner)
-    local known = QM.Guild:Known()
-    QM.char.guildFellows = QM.char.guildFellows or {}
+--- Pick which guildmates the guild view shows: a panel with a search box and up to 4 ticks
+--- (none picked: the 4 heard from most recently).
+local MAX_FELLOWS = 4
+local picker
+local function pickedCount()
+    local n = 0
+    for _ in pairs(QM.char.guildFellows or {}) do n = n + 1 end
+    return n
+end
+
+local function fillPicker()
     local picked = QM.char.guildFellows
-    if #known == 0 then
-        QM:Print("no guildmates have shared their quests yet. They need this version of Fellowstep.")
-        return
+    local query = (picker.search:GetText() or ""):lower()
+    local nowT = (GetServerTime and GetServerTime()) or time()
+    local list = {}
+    for _, c in ipairs(QM.Guild:Known()) do
+        if query == "" or QM.ShortName(c.name):lower():find(query, 1, true) then list[#list + 1] = c end
     end
-    if not (MenuUtil and MenuUtil.CreateContextMenu) then
-        QM:Print("guildmates heard from: " .. #known .. ". Showing the 4 most recent.")
-        return
-    end
-    MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle("Compare me with")
-        for _, c in ipairs(known) do
-            local when = QM.Guild:IsOnline(c.name) and "online"
-                or QM.Guild.AgeText(math.max(0, ((GetServerTime and GetServerTime()) or time()) - (c.t or 0)))
-            local label = ("%s  Lv %s  (%s)"):format(QM.ShortName(c.name), c.level or "?", when)
-            root:CreateCheckbox(label, function() return picked[c.name] == true end, function()
-                picked[c.name] = (not picked[c.name]) or nil
-                Trail:Refresh()
-            end)
-        end
-        root:CreateDivider()
-        root:CreateButton("Clear: show the 4 most recent", function() wipe(picked); Trail:Refresh() end)
+    -- picked first, then online, then most recent
+    table.sort(list, function(a, b)
+        local pa, pb = picked[a.name] and 1 or 0, picked[b.name] and 1 or 0
+        if pa ~= pb then return pa > pb end
+        local oa, ob = QM.Guild:IsOnline(a.name) and 1 or 0, QM.Guild:IsOnline(b.name) and 1 or 0
+        if oa ~= ob then return oa > ob end
+        return (a.t or 0) > (b.t or 0)
     end)
+    local n = pickedCount()
+    local full = n >= MAX_FELLOWS
+    local rowH = UI.Px(26)
+    for _, r in ipairs(picker.rows) do r:Hide() end
+    for i, c in ipairs(list) do
+        local r = picker.rows[i]
+        if not r then
+            r = CreateFrame("Button", nil, picker.content)
+            r:SetHeight(rowH)
+            r.hl = fill(r, { 1, 1, 1 }, "HIGHLIGHT", 0, 0.06)
+            r.box = CreateFrame("Frame", nil, r)
+            r.box:SetSize(UI.Px(14), UI.Px(14))
+            r.box:SetPoint("LEFT", UI.Px(8), 0)
+            r.boxBg = fill(r.box, P.track, "BACKGROUND")
+            UI.Border(r.box, { P.edge[1], P.edge[2], P.edge[3], 1 }, 1)
+            r.tick = r.box:CreateTexture(nil, "ARTWORK")
+            r.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+            r.tick:SetPoint("CENTER")
+            r.tick:SetSize(UI.Px(18), UI.Px(18))
+            r.name = text(r, 12.5)
+            r.name:SetPoint("LEFT", r.box, "RIGHT", UI.Px(8), 0)
+            r.meta = text(r, 10.5, P.muted)
+            r.meta:SetPoint("RIGHT", -UI.Px(8), 0)
+            picker.rows[i] = r
+        end
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 0, -(i - 1) * rowH)
+        r:SetPoint("RIGHT", picker.content, "RIGHT")
+        local on = picked[c.name] == true
+        local rgb = classRGB({ guild = true, card = c, name = c.name })
+        r.name:SetText(QM.ShortName(c.name))
+        r.name:SetTextColor(rgb[1], rgb[2], rgb[3])
+        local online = QM.Guild:IsOnline(c.name)
+        r.meta:SetText(("Lv %s · %s"):format(c.level or "?",
+            online and "|cff7fdc8aonline|r" or QM.Guild.AgeText(math.max(0, nowT - (c.t or 0)))))
+        r.tick:SetShown(on)
+        local locked = full and not on
+        r:SetAlpha(locked and 0.4 or 1)
+        r:SetScript("OnClick", function()
+            if on then picked[c.name] = nil
+            elseif not full then picked[c.name] = true end
+            fillPicker()
+            Trail:Refresh()
+        end)
+        r:Show()
+    end
+    picker.content:SetHeight(math.max(1, #list * rowH))
+    picker.count:SetText(("%d of %d picked"):format(math.min(n, MAX_FELLOWS), MAX_FELLOWS))
+    if #list == 0 then
+        picker.none:SetText(query ~= "" and "Nobody by that name has shared yet."
+            or "No guildmates have shared their quests yet. They need Fellowstep 0.7.1 or newer.")
+        picker.none:Show()
+    else
+        picker.none:Hide()
+    end
+end
+
+local function createPicker()
+    picker = CreateFrame("Frame", "FellowstepGuildPicker", frame)
+    picker:SetFrameStrata("DIALOG")
+    picker:SetSize(UI.Px(300), UI.Px(340))
+    picker:EnableMouse(true)
+    fill(picker, P.side, "BACKGROUND", -6, 0.98)
+    UI.Border(picker, { P.edge[1], P.edge[2], P.edge[3], 1 }, 1)
+    picker.rows = {}
+
+    local head = text(picker, 13, P.gold)
+    head:SetPoint("TOPLEFT", UI.Px(12), -UI.Px(10))
+    head:SetText("Compare me with")
+    picker.count = text(picker, 11, P.muted)
+    picker.count:SetPoint("TOPRIGHT", -UI.Px(12), -UI.Px(12))
+
+    -- search box
+    local sb = CreateFrame("EditBox", nil, picker)
+    picker.search = sb
+    sb:SetHeight(UI.Px(24))
+    sb:SetPoint("TOPLEFT", UI.Px(12), -UI.Px(32))
+    sb:SetPoint("TOPRIGHT", -UI.Px(12), -UI.Px(32))
+    sb:SetAutoFocus(false)
+    sb:SetFontObject(ChatFontNormal or GameFontHighlight)
+    sb:SetTextInsets(UI.Px(8), UI.Px(8), 0, 0)
+    fill(sb, P.track, "BACKGROUND")
+    UI.Border(sb, { P.edge[1], P.edge[2], P.edge[3], 1 }, 1)
+    local hint = text(sb, 11.5, P.faint)
+    hint:SetPoint("LEFT", UI.Px(8), 0)
+    hint:SetText("Search guildmates")
+    sb:SetScript("OnTextChanged", function(self)
+        hint:SetShown((self:GetText() or "") == "")
+        fillPicker()
+    end)
+    sb:SetScript("OnEscapePressed", function(self)
+        if (self:GetText() or "") ~= "" then self:SetText("") else picker:Hide() end
+    end)
+    sb:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+
+    -- scrolling list
+    local scroll = CreateFrame("ScrollFrame", nil, picker)
+    scroll:SetPoint("TOPLEFT", UI.Px(6), -UI.Px(64))
+    scroll:SetPoint("BOTTOMRIGHT", -UI.Px(6), UI.Px(40))
+    picker.content = CreateFrame("Frame", nil, scroll)
+    picker.content:SetSize(UI.Px(288), 1)
+    scroll:SetScrollChild(picker.content)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local maxS = math.max(0, picker.content:GetHeight() - self:GetHeight())
+        self:SetVerticalScroll(math.min(maxS, math.max(0, self:GetVerticalScroll() - delta * UI.Px(52))))
+    end)
+    scroll:SetScript("OnSizeChanged", function(self, w) picker.content:SetWidth(w) end)
+    picker.none = text(picker, 11.5, P.muted)
+    picker.none:SetPoint("TOPLEFT", scroll, "TOPLEFT", UI.Px(8), -UI.Px(8))
+    picker.none:SetPoint("RIGHT", scroll, "RIGHT", -UI.Px(8), 0)
+    picker.none:SetJustifyH("LEFT")
+
+    -- bottom row
+    local clear = flatButton(picker, "Clear", false, UI.Px(70))
+    clear:SetPoint("BOTTOMLEFT", UI.Px(12), UI.Px(10))
+    clear:SetScript("OnClick", function() wipe(QM.char.guildFellows); fillPicker(); Trail:Refresh() end)
+    clear:SetScript("OnEnter", function(self) tip(self, "Clear", "Untick everyone. The chart then shows the 4 guildmates who shared most recently.") end)
+    clear:SetScript("OnLeave", hideTip)
+    local done = flatButton(picker, "Done", true, UI.Px(70))
+    done:SetPoint("BOTTOMRIGHT", -UI.Px(12), UI.Px(10))
+    done:SetScript("OnClick", function() picker:Hide() end)
+    local note = text(picker, 10.5, P.faint)
+    note:SetPoint("LEFT", clear, "RIGHT", UI.Px(10), 0)
+    note:SetPoint("RIGHT", done, "LEFT", -UI.Px(10), 0)
+    note:SetText("You're always shown")
+
+    picker:SetScript("OnHide", function() picker.search:ClearFocus() end)
+    table.insert(UISpecialFrames, "FellowstepGuildPicker") -- Esc closes it
+    picker:Hide() -- new frames start shown
+end
+
+function Trail:FellowsMenu(owner)
+    QM.char.guildFellows = QM.char.guildFellows or {}
+    if not picker then createPicker() end
+    if picker:IsShown() then picker:Hide() return end
+    picker:ClearAllPoints()
+    picker:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -UI.Px(4))
+    picker.search:SetText("")
+    fillPicker()
+    picker:Show()
 end
 
 local pending = false

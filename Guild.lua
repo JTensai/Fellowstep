@@ -415,7 +415,7 @@ function Guild:Members()
     local picked = QM.char.guildFellows
     local any = picked and next(picked) ~= nil
     for _, c in ipairs(self:Known()) do
-        if (any and picked[c.name]) or (not any and #list < 5) then
+        if #list < 5 and ((any and picked[c.name]) or not any) then -- you + at most 4
             list[#list + 1] = { name = c.name, guild = true, card = c, online = self:IsOnline(c.name) }
         end
     end

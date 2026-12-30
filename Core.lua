@@ -171,6 +171,7 @@ local PROFILE_DEFAULTS = {
     listCollapsed = false,  -- chain list on the left hidden
     trailView = false,      -- /fs opens the Trail view instead of the tree window
     trailSource = "party",  -- Trail view shows your party or your guild
+    trailLevelOnly = false, -- Trail view: only chains that suit your level now
     guildShare = true,      -- share quests with guildmates and keep what they last shared
 }
 

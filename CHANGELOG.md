@@ -1,5 +1,10 @@
 # Fellowstep
 
+## Unreleased
+- The Guildmates button opens a proper picker: search by name and tick up to 4 guildmates to compare with (you're always shown). Each shows their level and whether they're online.
+- The Trail view header fits again: the Party / Guild switch sits under the title, and player cards shrink (or turn into icons) so they never run into the buttons.
+- New **My level only** toggle at the bottom of the Trail view: only chains where the quest you're on or next suits your level right now.
+
 ## 0.7.1
 - Guild sharing is now on for everyone in a guild, even if they never open the Trail view, so guildmates can compare with you without you doing anything. Turn it off in settings or with `/fs guild`.
 - New **Guildmates** button next to the Guild tab: pick exactly who shows on the chart next to you (with their level and when they last played).
