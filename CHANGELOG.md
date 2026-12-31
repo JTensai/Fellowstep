@@ -5,6 +5,9 @@
 - The Trail view header fits again: the Party / Guild switch sits under the title, and player cards shrink (or turn into icons) so they never run into the buttons.
 - Quest levels in the tree and chain list are the quest's own level now (the number your quest log shows), not the level you can pick it up at. A quest's popup shows both, like "Level 19 · pick up at 10".
 - Your own characters are left out of the guildmate list (each one counts once you've logged into it with this version).
+- Quest rewards for quests you haven't done yet: items (with their quality colour), choices, XP, money and reputation. Open a chain in the Trail view to see the picked quest's rewards and the whole chain's total; the tree's quest popup and the trail dots' tooltips show them too. QuestieDB has no item rewards, so Fellowstep learns them: whenever anyone with Fellowstep opens a quest at its giver or has it in their log, the rewards are saved and passed to their party and guild.
+- Chains that give a rare (blue) or better item say so in the list.
+- Quests you must do before a dungeon's quests are marked in purple (a dot over the trail, "Dungeon prereq" in the tree), and say which dungeon they're for. Quests inside a dungeon are marked too.
 - New **My level only** toggle at the bottom of the Trail view: only chains where the quest you're on or next suits your level right now.
 
 ## 0.7.1

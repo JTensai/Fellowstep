@@ -47,9 +47,28 @@ local function add(map, key, value)
     list[#list + 1] = value
 end
 
+-- Dungeon and raid areas (QuestieDB zone ids): quests there are "dungeon quests", and the
+-- quests you must do first are marked as their prerequisites.
+local DUNGEON_AREAS = {}
+for _, id in ipairs({
+    209, 10014, 10015, 10016, 10017, 10018, 10019, 491, 717, 718, 6511, 719, 10020, 10021, 721, 10030,
+    10031, 10032, 722, 796, 10008, 10009, 10010, 1176, 1337, 10033, 1417, 1477, 1581, 10029, 1583, 10003,
+    10004, 10005, 10006, 10007, 1584, 1585, 1977, 2017, 10001, 2057, 10011, 10012, 10013, 2100, 10000, 2159,
+    2437, 2557, 10022, 10023, 10024, 10025, 10026, 10027, 2677, 2717, 3428, 10040, 10041, 3429, 3456, 10062,
+    10063, 10064, 10065, 10066,
+    -- Forever's own instances
+    16550, 16554, 16597, 16620, 16667, 16732, 16842, 16871, 16877, 16878, 16879, 16880, 16919, 17191,
+    17803, 17804, 17845,
+}) do DUNGEON_AREAS[id] = true end
+local dungeonQuests = {} -- questID -> area id
+
 local function indexQuest(id)
     local v = Q.GetAll(id, INDEX_FIELDS)
     if not v then return end
+    if source == "questie" then
+        local ok, zone = pcall(Q.zoneOrSort, id)
+        if ok and zone and DUNGEON_AREAS[zone] then dungeonQuests[id] = zone end
+    end
     local single, group, nextId = v[1], v[2], v[3]
     if type(single) == "table" then
         for _, p in ipairs(single) do add(children, math.abs(p), id) end
@@ -73,6 +92,7 @@ local function buildIndex()
         i = stop + 1
         if i > total then
             ticker:Cancel()
+            pcall(Chains.BuildDungeonPrereqs)
             Chains.ready = true
             QM:Debug("chain index built:", total, "quests")
             QM:Fire("QM_CHAINS_READY")
@@ -158,6 +178,51 @@ function Chains.LevelText(step, long)
     if not long then return "Lv " .. (ql or rl) end
     if ql and rl and rl < ql then return ("Level %d · pick up at %d"):format(ql, rl) end
     return "Level " .. (ql or rl)
+end
+
+--- Walk back from every dungeon quest through the quests you must have done first
+--- (every quest in preQuestGroup; preQuestSingle only when it names a single quest).
+Chains.dungeonFor = {} -- questID -> { [area] = true } for prerequisites
+function Chains.BuildDungeonPrereqs()
+    local need = Chains.dungeonFor
+    for dq, area in pairs(dungeonQuests) do
+        local seen = { [dq] = true }
+        local stack = { dq }
+        while #stack > 0 do
+            local id = table.remove(stack)
+            local okG, group = pcall(Q.preQuestGroup, id)
+            local okS, single = pcall(Q.preQuestSingle, id)
+            local pre = {}
+            if okG and type(group) == "table" then for _, p in ipairs(group) do pre[#pre + 1] = math.abs(p) end end
+            if okS and type(single) == "table" and #single == 1 then pre[#pre + 1] = math.abs(single[1]) end
+            for _, p in ipairs(pre) do
+                if not seen[p] then
+                    seen[p] = true
+                    need[p] = need[p] or {}
+                    need[p][area] = true
+                    stack[#stack + 1] = p
+                end
+            end
+        end
+    end
+end
+
+--- Dungeon names this quest is a must-do step toward, or nil. Second value: the dungeon
+--- this quest itself takes place in.
+function Chains:DungeonInfo(questID)
+    local names
+    local areas = Chains.dungeonFor[questID]
+    if areas then
+        names = {}
+        for area in pairs(areas) do names[#names + 1] = Chains:ZoneName(area) or "a dungeon" end
+        table.sort(names)
+        -- one name per dungeon (sub-areas share it)
+        local uniq, last = {}, nil
+        for _, n in ipairs(names) do if n ~= last then uniq[#uniq + 1] = n end last = n end
+        names = uniq
+    end
+    local here = dungeonQuests[questID]
+    return names, here and (Chains:ZoneName(here) or "a dungeon") or nil
 end
 
 function Chains:QuestName(id)

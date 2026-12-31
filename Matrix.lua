@@ -1639,6 +1639,9 @@ function Matrix:RefreshTree(jump)
         if lvText then tags[#tags + 1] = lvText end
         if step.breadcrumbFor then tags[#tags + 1] = "Optional" end
         if step.pickOne then tags[#tags + 1] = "Pick one" end
+        local dBefore, dInside = QM.Chains:DungeonInfo(step.id)
+        if dInside then tags[#tags + 1] = "|cffc79bffDungeon|r"
+        elseif dBefore then tags[#tags + 1] = "|cffc79bffDungeon prereq|r" end
         if mine == S.ACTIVE and row[1].info and row[1].info.quest then
             local o = objectiveSummary(row[1].info.quest)
             if o then tags[#tags + 1] = o end
@@ -1841,7 +1844,14 @@ function Matrix:ShowDetail(node)
     if loc and loc.name then
         meta[#meta + 1] = "From " .. loc.name .. (loc.areaName and (", " .. loc.areaName) or "")
     end
-    detail.meta:SetText(table.concat(meta, " · "))
+    local metaText = table.concat(meta, " · ")
+    local dBefore, dInside = QM.Chains:DungeonInfo(step.id)
+    if dInside then metaText = metaText .. "\n|cffc79bffDungeon quest: " .. dInside .. "|r"
+    elseif dBefore then metaText = metaText .. "\n|cffc79bffMust do first for " .. table.concat(dBefore, ", ") .. " quests|r" end
+    local rw = QM.Rewards:Text(step.id)
+    metaText = metaText .. "\n" .. (rw and ("Rewards: " .. rw) or "Rewards: not seen yet")
+    QM.Rewards:Ask({ step.id })
+    detail.meta:SetText(metaText)
     detail.meta:SetWordWrap(true)
 
     local lines = {}

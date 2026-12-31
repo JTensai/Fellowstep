@@ -555,6 +555,14 @@ end
 ---------------------------------------------------------------------------
 -- Lanes
 ---------------------------------------------------------------------------
+-- "Needed for Wailing Caverns" / "Dungeon quest: Wailing Caverns" for a quest, or nil
+local function dungeonLine(step)
+    local before, inside = QM.Chains:DungeonInfo(step.id)
+    if inside then return "|cffc79bffDungeon quest: " .. inside .. "|r" end
+    if before then return "|cffc79bffMust do first for " .. table.concat(before, ", ") .. " quests|r" end
+    return nil
+end
+
 local function pipTooltip(p)
     local lane = p.lane
     local a = lane.a
@@ -571,6 +579,8 @@ local function pipTooltip(p)
         local lvText = QM.Chains.LevelText(step, true)
         if lvText then meta = meta .. " · " .. lvText end
         GameTooltip:AddLine(meta, 0.7, 0.7, 0.7)
+        local dl = dungeonLine(step)
+        if dl then GameTooltip:AddLine(dl, 1, 1, 1, true) end
         GameTooltip:AddLine(" ")
         for _, r in ipairs(a.rows) do
             local st = r.statuses[p.index]
@@ -585,6 +595,11 @@ local function pipTooltip(p)
             GameTooltip:AddDoubleLine(colored(r.member), right, 1, 1, 1, 1, 1, 1)
         end
     end
+    if step then
+        local rw = QM.Rewards:Text(step.id)
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(rw and ("Rewards: " .. rw) or "Rewards not seen yet", 1, 1, 1, true)
+    end
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Click to open this chain", 0.6, 0.6, 0.6)
     GameTooltip:Show()
@@ -598,6 +613,9 @@ local function createPip(lane)
     p.edge:SetPoint("CENTER")
     p.core = disc(p, PIP - 4, P.dark, "ARTWORK", 1)
     p.core:SetPoint("CENTER")
+    -- small purple dot above: a must-do step toward a dungeon (or a dungeon quest)
+    p.key = disc(p, UI.Px(6), { 0.78, 0.61, 1 }, "OVERLAY", 2)
+    p.key:SetPoint("BOTTOM", p.edge, "TOP", 0, 1)
     p.lane = lane
     p:SetScript("OnEnter", pipTooltip)
     p:SetScript("OnLeave", hideTip)
@@ -815,6 +833,9 @@ local function drawOpen(lane, a, width)
     local key = chain.key
     if not picked[key] or picked[key] > a.n then picked[key] = a.rows[1] and a.rows[1].spot or 1 end
     local hideSpoilers = QM.char.hideSpoilers ~= false
+    local ids = {}
+    for _, st in ipairs(chain.steps) do ids[#ids + 1] = st.id end
+    QM.Rewards:Ask(ids)
     local pad, gap = UI.Px(8), UI.Px(6)
     local x, y = pad, pad
     local maxChip = UI.Px(220)
@@ -895,7 +916,34 @@ local function drawOpen(lane, a, width)
         bx = bx - b:GetWidth() - gap
     end
     lane.pickName:SetWidth(math.max(20, bx - pad - gap))
-    y = y + BTN_H + pad
+    y = y + BTN_H + UI.Px(6)
+
+    -- what the picked quest gives, whether it leads to a dungeon, and the whole chain's rewards
+    if not lane.rewardText then
+        lane.rewardText = text(lane.open, 11.5, P.text)
+        lane.rewardText:SetJustifyH("LEFT")
+        lane.rewardText:SetWordWrap(true)
+        lane.chainText = text(lane.open, 11, P.muted)
+        lane.chainText:SetJustifyH("LEFT")
+        lane.chainText:SetWordWrap(true)
+    end
+    local lines = {}
+    local rw = QM.Rewards:Text(step.id)
+    lines[#lines + 1] = rw and ("|cffe8c97aRewards:|r " .. rw) or "|cffe8c97aRewards:|r |cff888888not seen yet. They fill in once anyone with Fellowstep opens this quest at its giver.|r"
+    local dl = dungeonLine(step)
+    if dl then lines[#lines + 1] = dl end
+    lane.rewardText:ClearAllPoints()
+    lane.rewardText:SetPoint("TOPLEFT", lane.open, "TOPLEFT", pad, -y)
+    lane.rewardText:SetWidth(width - pad * 2)
+    lane.rewardText:SetText(table.concat(lines, "\n"))
+    lane.rewardText:Show()
+    y = y + (lane.rewardText:GetStringHeight() or 14) + UI.Px(4)
+    lane.chainText:ClearAllPoints()
+    lane.chainText:SetPoint("TOPLEFT", lane.open, "TOPLEFT", pad, -y)
+    lane.chainText:SetWidth(width - pad * 2)
+    lane.chainText:SetText(QM.Rewards:ChainText(chain))
+    lane.chainText:Show()
+    y = y + (lane.chainText:GetStringHeight() or 13) + pad
     return y
 end
 
@@ -912,6 +960,19 @@ local function drawLane(lane, a, width)
             or ("Lv %d-%d"):format(chain.minLevel, chain.maxLevel or chain.minLevel)
     end
     parts[#parts + 1] = a.n == 1 and "1 quest" or (a.n .. " quests")
+    -- at a glance: leads to a dungeon, and the best item it gives
+    local dungeons = {}
+    for _, step in ipairs(chain.steps) do
+        local before, inside = QM.Chains:DungeonInfo(step.id)
+        for _, n in ipairs(before or {}) do dungeons[n] = true end
+        if inside then dungeons[inside] = true end
+    end
+    local dn = {}
+    for n in pairs(dungeons) do dn[#dn + 1] = n end
+    table.sort(dn)
+    if #dn > 0 then parts[#parts + 1] = "|cffc79bff" .. (#dn == 1 and dn[1] or "Dungeons") .. "|r" end
+    local sum = QM.Rewards:ChainSummary(chain)
+    if QM.Rewards.QualityWord[sum.best] then parts[#parts + 1] = QM.Rewards.QualityWord[sum.best] .. " reward" end
     lane.meta:SetText(table.concat(parts, " · "))
     lane.meta:SetWidth(NAME_W - 10)
     if a.otherClass then lane.title:SetTextColor(P.muted[1], P.muted[2], P.muted[3])
@@ -952,6 +1013,8 @@ local function drawLane(lane, a, width)
         p.index = si
         local open = openKey == chain.key and picked[chain.key] == si
         paintPip(p, a.pips[si], open)
+        local before, inside = QM.Chains:DungeonInfo(chain.steps[si].id)
+        p.key:SetShown(before ~= nil or inside ~= nil)
         p:ClearAllPoints()
         p:SetPoint("CENTER", lane.trackFrame, "LEFT", xAt(si), railY)
         p:Show()
@@ -2133,6 +2196,7 @@ end
 QM:On("QM_PARTY_CHANGED", function() Trail:Refresh() end)
 QM:On("QM_CHAINS_READY", function() Trail:Refresh() end)
 QM:On("QM_GUILD_CHANGED", function() Trail:Refresh() end)
+QM:On("QM_REWARDS_CHANGED", function() Trail:Refresh() end)
 QM:On("QM_SETTINGS_CHANGED", function()
     if frame and (QM:IsQuiet() or not QM.char.trailView) then frame:Hide() end
     Trail:Refresh()
