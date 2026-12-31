@@ -4,6 +4,7 @@
 - The Guildmates button opens a proper picker: search by name and tick up to 4 guildmates to compare with (you're always shown). Each shows their level and whether they're online.
 - The Trail view header fits again: the Party / Guild switch sits under the title, and player cards shrink (or turn into icons) so they never run into the buttons.
 - Quest levels in the tree and chain list are the quest's own level now (the number your quest log shows), not the level you can pick it up at. A quest's popup shows both, like "Level 19 · pick up at 10".
+- Your own characters are left out of the guildmate list (each one counts once you've logged into it with this version).
 - New **My level only** toggle at the bottom of the Trail view: only chains where the quest you're on or next suits your level right now.
 
 ## 0.7.1

@@ -403,7 +403,11 @@ function Guild:Known()
     local out = {}
     if not g then return out end
     for name, c in pairs(g.cards) do
-        if not self.IsMe(name) and (c.t or 0) > 0 then out[#out + 1] = c end
+        local alt = false
+        for mine in pairs(QM.db and QM.db.myChars or {}) do
+            if QM.SameName(name, mine) then alt = true break end
+        end
+        if not self.IsMe(name) and not alt and (c.t or 0) > 0 then out[#out + 1] = c end
     end
     table.sort(out, function(a, b) return (a.t or 0) > (b.t or 0) end)
     return out

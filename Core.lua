@@ -359,6 +359,9 @@ end)
 -- after QM_LOADED, so UI files can read saved settings when they build
 QM:RegisterEvent("PLAYER_LOGIN", function()
     QM.playerName = QM.FullName("player")
+    -- remember this account's characters (the guild list leaves your alts out)
+    QM.db.myChars = QM.db.myChars or {}
+    if QM.playerName then QM.db.myChars[QM.playerName] = true end
     QM:Fire("QM_LOGIN")
 end)
 
