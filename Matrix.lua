@@ -1635,7 +1635,8 @@ function Matrix:RefreshTree(jump)
         local tc = isFinished(mine) and UI.C.muted or UI.QuestTitleColor()
         n.name:SetTextColor(tc[1], tc[2], tc[3])
         local tags = {}
-        if step.requiredLevel and step.requiredLevel > 0 then tags[#tags + 1] = "Lv " .. step.requiredLevel end
+        local lvText = QM.Chains.LevelText(step)
+        if lvText then tags[#tags + 1] = lvText end
         if step.breadcrumbFor then tags[#tags + 1] = "Optional" end
         if step.pickOne then tags[#tags + 1] = "Pick one" end
         if mine == S.ACTIVE and row[1].info and row[1].info.quest then
@@ -1833,7 +1834,8 @@ function Matrix:ShowDetail(node)
     detail.title:SetTextColor(t[1], t[2], t[3])
 
     local meta = {}
-    if step.requiredLevel and step.requiredLevel > 0 then meta[#meta + 1] = "Level " .. step.requiredLevel end
+    local lvText = QM.Chains.LevelText(step, true)
+    if lvText then meta[#meta + 1] = lvText end
     if step.breadcrumbFor then meta[#meta + 1] = "Optional lead-in" end
     if step.pickOne then meta[#meta + 1] = "Pick one of the choices" end
     if loc and loc.name then

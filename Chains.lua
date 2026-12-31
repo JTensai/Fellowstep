@@ -149,6 +149,17 @@ local function forMyFaction(id)
     return shareBit(races, factionMask)
 end
 
+--- "Lv 19" (short) or "Level 19 · pick up at 10" (long): the quest's own level, plus the
+--- level you can take it at when that is lower. nil when nothing is known.
+function Chains.LevelText(step, long)
+    local ql = step.questLevel and step.questLevel > 0 and step.questLevel or nil
+    local rl = step.requiredLevel and step.requiredLevel > 0 and step.requiredLevel or nil
+    if not ql and not rl then return nil end
+    if not long then return "Lv " .. (ql or rl) end
+    if ql and rl and rl < ql then return ("Level %d · pick up at %d"):format(ql, rl) end
+    return "Level " .. (ql or rl)
+end
+
 function Chains:QuestName(id)
     local name = Q and field(id, "name")
     if not name and C_QuestLog.GetTitleForQuestID then name = C_QuestLog.GetTitleForQuestID(id) end
@@ -361,7 +372,9 @@ function Chains:ForQuest(questID)
 
     local levels = {}
     for _, n in ipairs(flat) do
-        if n.requiredLevel and n.requiredLevel > 0 then levels[#levels + 1] = n.requiredLevel end
+        -- the quest's own level (what the quest log shows), not the level you can pick it up at
+        local lv = (n.questLevel and n.questLevel > 0) and n.questLevel or n.requiredLevel
+        if lv and lv > 0 then levels[#levels + 1] = lv end
     end
     table.sort(levels)
 

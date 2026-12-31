@@ -568,7 +568,8 @@ local function pipTooltip(p)
     else
         GameTooltip:SetText(step.name or "?", 1, 0.82, 0)
         local meta = ("Quest %d of %d"):format(p.index, a.n)
-        if step.requiredLevel and step.requiredLevel > 0 then meta = meta .. " · level " .. step.requiredLevel end
+        local lvText = QM.Chains.LevelText(step, true)
+        if lvText then meta = meta .. " · " .. lvText end
         GameTooltip:AddLine(meta, 0.7, 0.7, 0.7)
         GameTooltip:AddLine(" ")
         for _, r in ipairs(a.rows) do
