@@ -1,11 +1,25 @@
 # Fellowstep
 
 ## Unreleased
+- The Guildmates button opens a proper picker: search by name and tick up to 4 guildmates to compare with (you're always shown). Each shows their level and whether they're online.
+- The Trail view header fits again: the Party / Guild switch sits under the title, and player cards shrink (or turn into icons) so they never run into the buttons.
+- Quest levels in the tree and chain list are the quest's own level now (the number your quest log shows), not the level you can pick it up at. A quest's popup shows both, like "Level 19 · pick up at 10".
+- Your own characters are left out of the guildmate list (each one counts once you've logged into it with this version).
+- Quests you must do before a dungeon's quests are marked in purple (a dot over the trail, "Dungeon prereq" in the tree), and say which dungeon they're for. Quests inside a dungeon are marked too.
+- New **My level only** toggle at the bottom of the Trail view: only chains where the quest you're on or next suits your level right now.
+
+## 0.7.1
+- Guild sharing is now on for everyone in a guild, even if they never open the Trail view, so guildmates can compare with you without you doing anything. Turn it off in settings or with `/fs guild`.
+- New **Guildmates** button next to the Guild tab: pick exactly who shows on the chart next to you (with their level and when they last played).
+
+## 0.7.0
 - Hover a party member's icon on a quest in the chain to see that quest's objectives and their progress on each one ("Kobold Vermin slain 3/8"). For a quest they haven't picked up yet it shows what it asks for.
 - The quest chain list is about half as tall per chain: the name sits on one line (hover for the full name) and the level and sync note sit beside the progress bars.
 - New Catch Up tab under the window. It finds the zones where your group has the most quests for the lowest member's level that none of you have done, plus the ones only they still need. Click a quest for a waypoint to its quest giver. Needs QuestieDB.
 - The sync note in the chain list ("Same step", "You're behind", "Bigbob is behind") now sits against the right edge so they all line up.
 - Behind / Same / Ahead checkboxes under the search box show only those chains. Tick more than one to see either; untick all to see everything.
+- New Trail view (preview): turn it on in settings or with `/fs trail`. Every chain is a trail with a dot per quest, and each player's icon stands on the quest they're on. Chains are grouped by zone, best zone first, with the ones to catch up on at the top of each. The side panel names the best zone to quest in together and lists what to do next. Click a chain to see its quests with Map, Share and Quest text buttons. The tree window is still there (Tree view button).
+- New Guild mode (preview): turn it on in settings or with `/fs guild`. Guildmates with it on share their quest progress over the guild channel, and each copy keeps what it last heard, so the Trail view's Guild tab shows where they are even while they're offline ("as of 2 days ago"). Copies pass saved progress along to guildmates who missed it.
 
 ## 0.6.0
 - Works on retail WoW. Install Grail there for full quest chains; without it, Fellowstep uses the game's own storylines. QuestieDB is only for Forever.

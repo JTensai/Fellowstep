@@ -25,6 +25,8 @@ Objectives.lua
 Together.lua
 Matrix.lua
 CatchUp.lua
+Guild.lua
+Trail.lua
 Settings.lua
 Minimap.lua
 Tracker.lua

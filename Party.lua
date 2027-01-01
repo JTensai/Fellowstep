@@ -96,6 +96,7 @@ function Party:Find(name)
 end
 
 function Party:HasAddon(member)
+    if member.guild then return true end
     if member.isPlayer or member.fake then return true end
     local p = self.peers[member.name]
     return p and p.hasAddon or false
@@ -108,6 +109,7 @@ end
 --- Returns quest record { state, objectives } if the member has the quest active, false if
 --- they don't, or nil if we can't tell. Second return says whether objectives are known.
 function Party:GetQuest(member, questID)
+    if member.guild then return QM.Guild:GetQuest(member, questID) end
     if member.isPlayer then
         local q = QM.Log.active[questID]
         return q or false, true
@@ -127,6 +129,7 @@ end
 
 --- true / false, or nil when unknown.
 function Party:IsCompleted(member, questID)
+    if member.guild then return QM.Guild:IsCompleted(member, questID) end
     if member.isPlayer then return QM.Log:IsCompleted(questID) end
     local p = self.peers[member.name]
     if member.fake then return p and p.completed[questID] or false end
@@ -183,23 +186,36 @@ end
 -- Level, class, position
 ---------------------------------------------------------------------------
 function Party:Level(member)
+    if member.guild then return member.card and member.card.level or 0 end
     if member.fake then return member.level end
     return UnitLevel(member.unit) or 0
 end
 
 function Party:ClassID(member)
+    if member.guild then
+        local c = member.card
+        if c and c.classFile and not c.classID and GetNumClasses and GetClassInfo then
+            for i = 1, GetNumClasses() do
+                local _, file, id = GetClassInfo(i)
+                if file == c.classFile then c.classID = id end
+            end
+        end
+        return c and c.classID
+    end
     if member.fake then return member.classID end
     local _, _, classID = UnitClass(member.unit)
     return classID
 end
 
 function Party:ClassFile(member)
+    if member.guild then return member.card and member.card.classFile end
     if member.fake then return member.classFile end
     local _, classFile = UnitClass(member.unit)
     return classFile
 end
 
 function Party:ZoneName(member)
+    if member.guild then return member.card and member.card.zone end
     if member.fake then return member.zone end
     local mapID = C_Map.GetBestMapForUnit(member.unit)
     local info = mapID and C_Map.GetMapInfo(mapID)
@@ -215,6 +231,7 @@ end
 --- Yards between you and the member, or nil if it can't be measured (other zone, instance).
 function Party:Distance(member)
     if member.isPlayer then return 0 end
+    if member.guild then return nil end
     if member.fake then return member.distance end
     local x1, y1, i1 = unitPosition("player")
     local x2, y2, i2 = unitPosition(member.unit)

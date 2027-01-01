@@ -169,6 +169,10 @@ local PROFILE_DEFAULTS = {
     hideSpoilers = true,    -- tree, when not condensed: future quests show as blank boxes
     portraits = false,      -- tree: character portraits instead of class icons
     listCollapsed = false,  -- chain list on the left hidden
+    trailView = false,      -- /fs opens the Trail view instead of the tree window
+    trailSource = "party",  -- Trail view shows your party or your guild
+    trailLevelOnly = false, -- Trail view: only chains that suit your level now
+    guildShare = true,      -- share quests with guildmates and keep what they last shared
 }
 
 local DEFAULT_PROFILE = "Default"
@@ -355,6 +359,9 @@ end)
 -- after QM_LOADED, so UI files can read saved settings when they build
 QM:RegisterEvent("PLAYER_LOGIN", function()
     QM.playerName = QM.FullName("player")
+    -- remember this account's characters (the guild list leaves your alts out)
+    QM.db.myChars = QM.db.myChars or {}
+    if QM.playerName then QM.db.myChars[QM.playerName] = true end
     QM:Fire("QM_LOGIN")
 end)
 
@@ -369,6 +376,8 @@ local function printHelp()
     QM:Print("commands:")
     QM:Print("  /fs  - open or close the Fellowstep window")
     QM:Print("  /fs settings  - open settings")
+    QM:Print("  /fs trail  - switch between the Trail view and the tree window")
+    QM:Print("  /fs guild  - turn Guild mode on or off (see guildmates' quests, even offline)")
     QM:Print("  /fs test  - pretend players fill your group, to try every screen solo")
     QM:Print("  /fs together  - turn Stick Together on or off (panel + alerts when the group is out of step)")
     QM:Print("  /fs quiet  - companion mode: hide all Fellowstep UI on this character (the group still sees its quests)")
@@ -389,6 +398,15 @@ SlashCmdList.FELLOWSTEP = function(msg)
             return
         end
         QM:Fire("QM_TOGGLE_MATRIX")
+    elseif cmd == "trail" or cmd == "tree" then
+        if cmd == "tree" then QM.char.trailView = false else QM.char.trailView = not QM.char.trailView end
+        QM:Print(QM.char.trailView and "Trail view on: /fs opens the new window" or "Trail view off: /fs opens the tree window")
+        QM:Fire("QM_SETTINGS_CHANGED")
+    elseif cmd == "guild" then
+        QM.char.guildShare = QM.char.guildShare == false
+        QM:Print(QM.char.guildShare and "sharing with your guild: guildmates with Fellowstep see your quests, and the Trail view has a Guild tab"
+            or "not sharing with your guild: guildmates won't see your quests and the Guild tab is hidden")
+        QM:Fire("QM_SETTINGS_CHANGED")
     elseif cmd == "settings" or cmd == "options" or cmd == "config" then
         QM:Fire("QM_OPEN_SETTINGS")
     elseif cmd == "test" then
