@@ -269,8 +269,6 @@ local partial = {} -- [who] = { t, n, got, quests }
 local nextReq = 0
 
 local handlers = {}
-Guild.handlers = handlers -- other files add message types (Rewards.lua)
-Guild.Send = function(text) send(text) end
 
 handlers.C = function(sender, f)
     local who, t = f[2], tonumber(f[3] or "", 36)

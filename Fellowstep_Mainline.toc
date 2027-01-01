@@ -26,7 +26,6 @@ Together.lua
 Matrix.lua
 CatchUp.lua
 Guild.lua
-Rewards.lua
 Trail.lua
 Settings.lua
 Minimap.lua

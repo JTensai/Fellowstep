@@ -1848,9 +1848,6 @@ function Matrix:ShowDetail(node)
     local dBefore, dInside = QM.Chains:DungeonInfo(step.id)
     if dInside then metaText = metaText .. "\n|cffc79bffDungeon quest: " .. dInside .. "|r"
     elseif dBefore then metaText = metaText .. "\n|cffc79bffMust do first for " .. table.concat(dBefore, ", ") .. " quests|r" end
-    local rw = QM.Rewards:Text(step.id)
-    metaText = metaText .. "\n" .. (rw and ("Rewards: " .. rw) or "Rewards: not seen yet")
-    QM.Rewards:Ask({ step.id })
     detail.meta:SetText(metaText)
     detail.meta:SetWordWrap(true)
 
